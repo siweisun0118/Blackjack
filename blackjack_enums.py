@@ -1,0 +1,70 @@
+"""Specific denonyms and definitions used for Blackjack."""
+from enum import Enum
+
+
+MAX_TOTAL = 21
+MIN_BET = 5
+DEALER_HAND_COUNT = 1
+DEALER_STAND = 17
+CARDS_IN_DECK = 52
+INSURANCE_LIMIT = 3
+
+class HandType(Enum):
+    """Types of hands."""
+    HARD = 1
+    SOFT = 2
+    BLACKJACK = 3
+    BUST = 4
+
+class StrategyType(Enum):
+    """Types of strategies."""
+    DEALER = 0 # Dealer follows a set script
+    BASIC = 1
+    BASIC_COUNTING = 2
+    NO_BUST = 3
+    NO_BUST_LOW = 4 # Never hit if possible to bust, except when dealer has high card
+    RANDOM = 5
+    ZACH = 6 # Zach never hits on 15 or 16
+    MARTINGALE = 7 # Plays optimally without card counting, but doubles bet after losses
+    MANUAL = 8 # Manual inputs
+
+class Suits(Enum):
+    """Card suits."""
+    SPADES = 1
+    HEARTS = 2
+    CLUBS = 3
+    DIAMONDS = 4
+    NONE = 5 # Debug only
+
+class Ranks(Enum):
+    """Card ranks."""
+    ACE = 1
+    TWO = 2
+    THREE = 3
+    FOUR = 4
+    FIVE = 5
+    SIX = 6
+    SEVEN = 7
+    EIGHT = 8
+    NINE = 9
+    TEN = 10
+    JACK = 11
+    QUEEN = 12
+    KING = 13
+
+class CardType(Enum):
+    """Type of card in Blackjack."""
+    ACE = 1
+    TEN = 2
+    NONE = 3
+
+class Actions(Enum):
+    """Types of actions in Blackjack."""
+    HIT = 1
+    STAND = 2
+    DOUBLE = 3
+    SPLIT = 4
+
+TEN_RANKS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING}
+NEGATIVE_COUNTS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING, Ranks.ACE}
+POSITIVE_COUNTS = {Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX}
