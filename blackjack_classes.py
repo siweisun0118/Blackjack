@@ -1,10 +1,10 @@
-"""Objects classes used in Blackjack."""
+"""Objects classes used in Blackjack, with the exception of the main Game object."""
 import json
 import random
 
-from blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, INSURANCE_COST,\
-    RANK_TO_STRING, Actions, HandType, PlayerStatus, Ranks, Results, Suits, StrategyType, \
-    TEN_RANKS, MIN_BET, STRING_TO_ACTION
+from blackjack_enums import BLACKJACK_PAYOUT, INSURANCE_COST,\
+    RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, Results, Suits, \
+    StrategyType, TEN_RANKS, MIN_BET, STRING_TO_ACTION
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
@@ -117,12 +117,20 @@ class Hand:
 
     def split(self):
         """Player splits on hand. Returns reference to new hand."""
-        new_hand = Hand(self.cards[1:])
+        new_hand = Hand([self.cards[1]])
         new_hand.total = new_hand.get_best_total()
         new_hand.split_hand = True
-        self.cards = self.cards[0:1]
+        new_hand.bet = self.bet
+
+        self.cards = [self.cards[0]]
         self.total = self.get_best_total()
         self.split_hand = True
+
+        # Only allowed one more card after splitting aces
+        if self.cards[0].rank == Ranks.ACE:
+            new_hand.can_get_more = False
+            self.can_get_more = False
+
         return new_hand
 
     def dealer_stand(self):
@@ -175,8 +183,15 @@ class Player:
         self.num_hands = num_hands
         self.hands = hands if hands else []
         self.dealer = dealer
-        self.total_money = 100
+        self.total_money = STARTING_MONEY
+        self.max_money = STARTING_MONEY
+        self.min_money = STARTING_MONEY
         self.status = PlayerStatus.ACTIVE
+
+        self.wins = 0
+        self.losses = 0
+        self.pushes =  0
+        self.blackjacks = 0
 
         # All players start at min bets except for the dealer
         self.base_bet = MIN_BET if not dealer else 0
@@ -190,13 +205,30 @@ class Player:
 
     def __str__(self):
         """String representation of a player."""
-        print_string = 'Player ' + self.name + ' has these hands:\n\t'
-        for hand in self.hands:
-            print_string += str(hand) + '\n\t'
+        hand: Hand
+        print_string = 'Player ' + self.name + ' has these hands:\n\t' \
+            if self.status == PlayerStatus.ACTIVE \
+            else 'Player ' + self.name + ' is NO LONGER ACTIVE\n\t'
+
+        if self.status == PlayerStatus.ACTIVE:
+            for hand in self.hands:
+                print_string += str(hand) + '\t\t'
+
+                if self.strategy != StrategyType.DEALER and self.status == PlayerStatus.ACTIVE:
+                    assert hand and hand.result
+                    print_string += 'Hand status: ' + hand.result.name + '\n\n\t'
 
         if self.strategy != StrategyType.DEALER:
-            print_string += 'Player ' + self.name + ' has this much money: $' + \
-                str(self.total_money) + '\n\n\t'
+            print_string += 'Player ' + self.name + ' currently has this much money: $' + \
+                str(self.total_money) + '\n\t'
+            print_string += 'Max money: ' + str(self.max_money) + '\n\t'
+            print_string += 'Min money: ' + str(self.min_money) + '\n\t'
+            print_string += 'Difference: ' + str(self.total_money - STARTING_MONEY) + '\n\n\t'
+            print_string += 'Wins: ' + str(self.wins) + '\n\t'
+            print_string += 'Losses: ' + str(self.losses) + '\n\t'
+            print_string += 'Pushes: ' + str(self.pushes) + '\n\t'
+            print_string += 'Blackjacks: ' + str(self.blackjacks) + '\n\t' + \
+                '\n\t---------------------\n\n\t'
 
         return print_string
 
@@ -245,6 +277,11 @@ class Player:
                         return Actions.STAND
 
                     action_to_do = Player.soft_totals_strategy[hand_value][dealer_card_val]
+
+                    # Can't double after hitting
+                    if len(current_hand.cards) > 2 and action_to_do == 'D':
+                        action_to_do = 'H'
+
                     return STRING_TO_ACTION[action_to_do]
 
                 # Check hard totals
@@ -254,6 +291,11 @@ class Player:
                     return Actions.STAND
 
                 action_to_do = Player.hard_totals_strategy[hand_value][dealer_card_val]
+
+                # Can't double after hitting
+                if len(current_hand.cards) > 2 and action_to_do == 'D':
+                    action_to_do = 'H'
+
                 return STRING_TO_ACTION[action_to_do]
 
             # Default
@@ -271,12 +313,18 @@ class Player:
         match result:
             case Results.LOSE:
                 self.total_money -= bet
+                self.losses += 1
             case Results.WIN:
                 self.total_money += bet
+                self.wins += 1
             case Results.BLACKJACK:
                 self.total_money += (BLACKJACK_PAYOUT * bet)
+                self.blackjacks += 1
             case Results.PUSH:
-                pass
+                self.pushes += 1
+
+        self.max_money = max(self.max_money, self.total_money)
+        self.min_money = min(self.min_money, self.total_money)
 
         # Mark player as inactive if they run out of money
         if self.total_money < self.num_hands * bet:
@@ -288,209 +336,3 @@ class Player:
         self.hands.clear()
         for _ in range(self.num_hands):
             self.hands.append(Hand())
-
-class Game:
-    """Class representing a blackjack game."""
-    def __init__(self, players = None):
-        self.players = players if players else []
-        self.shoe = Shoe()
-        self.dealer_upcard = None
-
-        # Add dealer as a player
-        # Dealer only ever plays one hand and has no bet
-        self.players.append(Player("Dealer",
-                                   StrategyType.DEALER,
-                                   DEALER_HAND_COUNT,
-                                   None,
-                                   True))
-
-    def __str__(self):
-        """String representation of the current state of the game."""
-        print_string = 'CURRENT STATE:\n\t'
-        for player in self.players:
-            print_string += str(player)
-
-        print_string += '\n=================================================='
-        return print_string
-
-    def get_next_card(self):
-        """Get next card from the shoe. Assumes that there is a card in the shoe."""
-        return self.shoe.shoe.pop()
-
-    def shuffle_shoe(self):
-        """Shuffle the shoe."""
-        self.shoe.shuffle()
-
-    def game_loop(self):
-        """Main blackjack gameplay loop."""
-        count = 0
-        while self.check_active_players() and count < 10:
-            self.deal()
-            self.play_hands()
-            self.determine_winners()
-            self.payout_players()
-
-
-            # Shuffle after half the deck is done
-            if len(self.shoe.shoe) < (0.5 * CARDS_IN_DECK * self.shoe.decks):
-                self.shuffle_shoe()
-                print("SHUFFLED")
-
-            # Update count and print status
-            count += 1
-            print(self)
-            self.reset_hands()
-
-    def deal(self):
-        """Deal out cards to players and check for blackjacks."""
-        player: Player
-        hand: Hand
-        for _ in range(2):
-            for player in self.players:
-                if player.status == PlayerStatus.INACTIVE:
-                    continue
-
-                for hand in player.hands:
-                    next_card = self.get_next_card()
-                    hand.hit(next_card)
-
-                    # Dealer upcard is always the last card
-                    self.dealer_upcard = next_card
-
-        assert self.dealer_upcard is not None
-        # If dealer is showing an ace, check for blackjack and ask for insurance
-        dealer_hand: Hand = self.players[-1].hands[0]
-        dealer_blackjack = dealer_hand.total == HandType.BLACKJACK
-        if self.dealer_upcard.rank == Ranks.ACE:
-            for player in self.players[:-1]:
-                if player.status == PlayerStatus.INACTIVE:
-                    continue
-
-                # Insurance calculations
-                if player.take_insurance():
-                    if dealer_blackjack:
-                        for hand in player.hands:
-                            hand.result = Results.LOSE
-                            hand.can_get_more = False
-                    else:
-                        for hand in player.hands:
-                            player.total_money -= INSURANCE_COST * player.base_bet
-                else:
-                    if dealer_blackjack:
-                        for hand in player.hands:
-                            hand.result = Results.LOSE
-                            hand.can_get_more = False
-
-        # If dealer shows a ten, they still check for blackjack
-        if self.dealer_upcard.rank in TEN_RANKS:
-            if dealer_blackjack:
-                for player in self.players[:-1]:
-                    if player.status == PlayerStatus.INACTIVE:
-                        continue
-
-                    for hand in player.hands:
-                        if hand.total == HandType.BLACKJACK:
-                            continue
-                        hand.result = Results.LOSE
-                        hand.can_get_more = False
-
-        # Handle player blackjacks
-        for player in self.players:
-            if player.status == PlayerStatus.INACTIVE:
-                continue
-
-            for hand in player.hands:
-                if hand.total == HandType.BLACKJACK:
-                    if dealer_blackjack:
-                        hand.result = Results.PUSH
-                    else:
-                        hand.result = Results.BLACKJACK
-
-    def play_hands(self):
-        """Play out hands and determine winners. Assumes that deal() has already occurred."""
-        player: Player
-        hand: Hand
-        assert self.dealer_upcard is not None
-        for player in self.players:
-            if player.status == PlayerStatus.INACTIVE:
-                continue
-
-            for hand_index, hand in enumerate(player.hands):
-                while hand.can_get_more:
-                    action = player.apply_strategy(hand_index, self.dealer_upcard)
-
-                    match action:
-                        case Actions.HIT:
-                            hand.hit(self.get_next_card())
-                        case Actions.STAND:
-                            hand.stand()
-                        case Actions.DOUBLE:
-                            hand.double(self.get_next_card())
-                        case Actions.SPLIT:
-                            new_hand = hand.split()
-                            hand.hit(self.get_next_card())
-                            new_hand.hit(self.get_next_card())
-
-    def determine_winners(self):
-        """Determine winners and payouts after hand is played."""
-        player: Player
-        hand: Hand
-        dealer_hand: Hand = self.players[-1].hands[0]
-
-        # At this point, blackjacks should already be paid out
-        # If dealer busts, any player that did not bust or hit blackjack wins
-        if dealer_hand.hand_type == HandType.BUST:
-            for player in self.players[:-1]:
-                for hand in player.hands:
-                    if hand.result is None:
-                        hand.result = Results.WIN
-
-            return
-
-        # Otherwise, highest number wins
-        dealer_total = dealer_hand.total
-        assert isinstance(dealer_total , int) and dealer_total >= 17, dealer_total
-        for player in self.players[:-1]:
-            if player.status == PlayerStatus.INACTIVE:
-                continue
-
-            for hand in player.hands:
-                if hand.result is not None:
-                    continue
-
-                hand_total = hand.total
-                assert isinstance(hand_total, int), hand_total
-                if hand_total > dealer_total:
-                    hand.result = Results.WIN
-                elif hand_total == dealer_total:
-                    hand.result = Results.PUSH
-                else:
-                    hand.result = Results.LOSE
-
-    def payout_players(self):
-        """Manage paying out players according to the results."""
-        player: Player
-        hand: Hand
-
-        for player in self.players[:-1]:
-            if player.status == PlayerStatus.INACTIVE:
-                continue
-
-            for hand in player.hands:
-                assert hand.result is not None, "HAND RESULT WAS NONE????"
-                player.payout(hand.result, hand.bet)
-
-    def reset_hands(self):
-        """Reset hands for a new round."""
-        player: Player
-        for player in self.players:
-            player.reset_hands()
-
-    def check_active_players(self):
-        """Check number of remaining players.
-           Returns True if at least one non-dealer player is active."""
-        player: Player
-        for player in self.players[:-1]:
-            if player.status == PlayerStatus.ACTIVE:
-                return True
-        return False

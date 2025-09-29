@@ -4,3 +4,4 @@ For Blackjack, these rules are currently assumed:
 1. Doubling after split is allowed
 2. Dealer hits soft 17
 3. Blackjack pays 3:2
+4. Only allowed one card after splitting Aces

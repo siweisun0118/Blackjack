@@ -10,6 +10,8 @@ CARDS_IN_DECK = 52
 INSURANCE_LIMIT = 3 # Count before insurance should be taken
 BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
+STARTING_MONEY = 1000
+GAME_COUNT = 10000000
 
 class HandType(Enum):
     """Types of hands."""
