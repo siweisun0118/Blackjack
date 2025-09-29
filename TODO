@@ -1,3 +1,2 @@
-Convert CSV files to usable form (nested maps?)
-Finish dealer strategy
+Implement better printing for game state
 Implement remaining strategies

@@ -1,4 +1,4 @@
-"""Specific denonyms and definitions used for Blackjack."""
+"""Specific denonyms, constants, and definitions used for Blackjack."""
 from enum import Enum
 
 
@@ -7,7 +7,9 @@ MIN_BET = 5
 DEALER_HAND_COUNT = 1
 DEALER_STAND = 17
 CARDS_IN_DECK = 52
-INSURANCE_LIMIT = 3
+INSURANCE_LIMIT = 3 # Count before insurance should be taken
+BLACKJACK_PAYOUT = 1.5
+INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
 
 class HandType(Enum):
     """Types of hands."""
@@ -15,6 +17,18 @@ class HandType(Enum):
     SOFT = 2
     BLACKJACK = 3
     BUST = 4
+
+class Results(Enum):
+    """Results of played rounds."""
+    WIN = 1
+    LOSE = 2
+    PUSH = 3
+    BLACKJACK = 4
+
+class PlayerStatus(Enum):
+    """Whether player is still actively playing."""
+    ACTIVE = 1
+    INACTIVE = 2
 
 class StrategyType(Enum):
     """Types of strategies."""
@@ -68,3 +82,26 @@ class Actions(Enum):
 TEN_RANKS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING}
 NEGATIVE_COUNTS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING, Ranks.ACE}
 POSITIVE_COUNTS = {Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX}
+
+RANK_TO_STRING = {
+    Ranks.ACE: 'A',
+    Ranks.TWO: '2',
+    Ranks.THREE: '3',
+    Ranks.FOUR: '4',
+    Ranks.FIVE: '5',
+    Ranks.SIX: '6',
+    Ranks.SEVEN: '7',
+    Ranks.EIGHT: '8',
+    Ranks.NINE: '9',
+    Ranks.TEN: 'T',
+    Ranks.JACK: 'T',
+    Ranks.QUEEN: 'T',
+    Ranks.KING: 'T',
+}
+
+STRING_TO_ACTION = {
+    'Y': Actions.SPLIT,
+    'H': Actions.HIT,
+    'D': Actions.DOUBLE,
+    'S': Actions.STAND
+}

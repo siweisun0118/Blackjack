@@ -1,1 +1,6 @@
 Only run main.py, do not independently run another other python modules in the repo.
+
+For Blackjack, these rules are currently assumed:
+1. Doubling after split is allowed
+2. Dealer hits soft 17
+3. Blackjack pays 3:2
