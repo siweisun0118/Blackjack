@@ -1,8 +1,8 @@
 """Module for primary Game class."""
 
-from blackjack_classes import Hand, Player, Shoe
+from blackjack_classes import Hand, Player, Shoe, Card
 from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, GAME_COUNT, \
-    INSURANCE_COST, TEN_RANKS, Actions, \
+    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, STARTING_MONEY, TEN_RANKS, Actions, \
     HandType, PlayerStatus, Ranks, Results, StrategyType
 
 
@@ -12,6 +12,8 @@ class Game:
         self.players = players if players else []
         self.shoe = Shoe()
         self.dealer_upcard = None
+        self.count = 0
+        self.rounds_played = 0
 
         # Add dealer as a player
         # Dealer only ever plays one hand and has no bet
@@ -23,54 +25,79 @@ class Game:
 
     def __str__(self):
         """String representation of the current state of the game."""
-        print_string = '\t'
+        print_string = 'Round Number: ' + str(self.rounds_played) + '\n'
+        print_string += 'Current true count after this round: ' + \
+            str(self.count / self.shoe.num_decks) + '\n\t'
         for player in self.players:
             print_string += str(player)
 
         print_string += '\n=================================================='
         return print_string
 
-    def get_next_card(self):
+    def get_next_card(self, dealer_facedown = False):
         """Get next card from the shoe. Assumes that there is a card in the shoe."""
+        next_card = self.shoe.shoe.pop()
+
+        # Adjust count if necessary
+        # First dealer card is face-down and should not be included yet
+        if not dealer_facedown:
+            if next_card.rank in NEGATIVE_COUNTS:
+                self.count -= 1
+            elif next_card.rank in POSITIVE_COUNTS:
+                self.count += 1
         return self.shoe.shoe.pop()
 
     def shuffle_shoe(self):
         """Shuffle the shoe."""
+        self.count = 0
         self.shoe.shuffle()
 
     def game_loop(self):
         """Main blackjack gameplay loop."""
-        count = 0
-        while self.check_active_players() and count < GAME_COUNT:
+        player: Player
+
+        overall_results = []
+        while self.check_active_players() and self.rounds_played < GAME_COUNT:
             self.deal()
             self.play_hands()
             self.determine_winners()
             self.payout_players()
 
             # Shuffle after half the deck is done
-            if len(self.shoe.shoe) < (0.5 * CARDS_IN_DECK * self.shoe.decks):
+            if len(self.shoe.shoe) < (0.5 * CARDS_IN_DECK * self.shoe.num_decks):
                 self.shuffle_shoe()
 
             # Update count and print status
-            count += 1
+            self.rounds_played += 1
             print(self)
             self.reset_hands()
+
+        for player in self.players:
+            if player.strategy == StrategyType.DEALER:
+                continue
+            overall_results.append(player.total_money - STARTING_MONEY)
+
+        return overall_results
 
     def deal(self):
         """Deal out cards to players and check for blackjacks."""
         player: Player
         hand: Hand
-        for _ in range(2):
+        next_card: Card
+        for i in range(2):
             for player in self.players:
                 if player.status == PlayerStatus.INACTIVE:
                     continue
 
                 for hand in player.hands:
-                    next_card = self.get_next_card()
+                    next_card = self.get_next_card(i == 0 and
+                                                   player.strategy == StrategyType.DEALER)
                     hand.hit(next_card)
 
                     # Dealer upcard is always the last card
-                    self.dealer_upcard = next_card
+                    if i == 1 and player.strategy == StrategyType.DEALER:
+                        self.dealer_upcard = next_card
+
         assert self.dealer_upcard is not None
 
         # If dealer is showing an ace, check for blackjack and ask for insurance
@@ -82,7 +109,7 @@ class Game:
                     continue
 
                 # Insurance calculations
-                if player.take_insurance():
+                if player.take_insurance(self.count / self.shoe.num_decks):
                     if dealer_blackjack:
                         for hand in player.hands:
                             hand.result = Results.LOSE
@@ -132,7 +159,8 @@ class Game:
 
             for hand_index, hand in enumerate(player.hands):
                 while hand.can_get_more:
-                    action = player.apply_strategy(hand_index, self.dealer_upcard)
+                    action = player.apply_strategy(hand_index, self.dealer_upcard, \
+                        self.count / self.shoe.num_decks)
 
                     match action:
                         case Actions.HIT:
@@ -199,9 +227,18 @@ class Game:
                 assert hand.result is not None, "HAND RESULT WAS NONE????"
                 player.payout(hand.result, hand.bet)
 
+        # Update card count
+        assert self.dealer_upcard
+        if self.dealer_upcard.rank in NEGATIVE_COUNTS:
+            self.count -= 1
+        elif self.dealer_upcard.rank in POSITIVE_COUNTS:
+            self.count += 1
+
     def reset_hands(self):
         """Reset hands for a new round."""
         player: Player
+
+        # Reset hands
         for player in self.players:
             player.reset_hands()
 

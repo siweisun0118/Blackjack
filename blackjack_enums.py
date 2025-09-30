@@ -11,7 +11,7 @@ INSURANCE_LIMIT = 3 # Count before insurance should be taken
 BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
 STARTING_MONEY = 1000
-GAME_COUNT = 10000000
+GAME_COUNT = 100000
 
 class HandType(Enum):
     """Types of hands."""
@@ -80,6 +80,7 @@ class Actions(Enum):
     STAND = 2
     DOUBLE = 3
     SPLIT = 4
+    NOSPLIT = 5
 
 TEN_RANKS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING}
 NEGATIVE_COUNTS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING, Ranks.ACE}
@@ -105,5 +106,14 @@ STRING_TO_ACTION = {
     'Y': Actions.SPLIT,
     'H': Actions.HIT,
     'D': Actions.DOUBLE,
-    'S': Actions.STAND
+    'S': Actions.STAND,
+    'N': Actions.NOSPLIT
+}
+
+ACTION_TO_STRING = {
+    Actions.SPLIT: 'Y',
+    Actions.NOSPLIT: 'N',
+    Actions.HIT: 'H',
+    Actions.STAND: 'S',
+    Actions.DOUBLE: 'D'
 }

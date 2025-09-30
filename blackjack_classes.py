@@ -2,14 +2,12 @@
 import json
 import random
 
+from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_strategy
 from blackjack_enums import BLACKJACK_PAYOUT, INSURANCE_COST,\
     RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, Results, Suits, \
-    StrategyType, TEN_RANKS, MIN_BET, STRING_TO_ACTION
+    StrategyType, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
-
-
-random.seed(100)
 
 class Card:
     """Class representing a single card."""
@@ -144,8 +142,8 @@ class Hand:
 
 class Shoe:
     """Class representing the entire shoe."""
-    def __init__(self, decks = 8):
-        self.decks = decks
+    def __init__(self, num_decks = 8):
+        self.num_decks = num_decks
         self.shoe = []
 
         self.shuffle()
@@ -159,7 +157,7 @@ class Shoe:
 
     def shuffle(self):
         """Reset and reshuffle the current shoe."""
-        for _ in range(self.decks):
+        for _ in range(self.num_decks):
             for suit in Suits:
                 if suit == Suits.NONE:
                     continue
@@ -248,9 +246,10 @@ class Player:
         with open(HARD_TOTALS_DEV_JSON, 'r', encoding='utf-8') as f:
             cls.hard_totals_dev = json.load(f)
 
-    def apply_strategy(self, hand_index: int, dealer_upcard: Card):
+    def apply_strategy(self, hand_index: int, dealer_upcard: Card, true_count: float):
         """Apply player strategy to target hand.
            Return whether to hit, stand, double, or split."""
+        current_hand = self.hands[hand_index]
         hand_value = str(self.hands[hand_index].total)
         dealer_card_val = RANK_TO_STRING[dealer_upcard.rank]
         match self.strategy:
@@ -261,52 +260,26 @@ class Player:
 
             # Basic
             case StrategyType.BASIC:
-                # Check if we should split first
-                current_hand = self.hands[hand_index]
-                if len(current_hand.cards) == 2:
-                    if current_hand.cards[0] == current_hand.cards[1]:
-                        # Get value into a usable format
-                        player_card_val = RANK_TO_STRING[current_hand.cards[0].rank]
+                return basic_strategy(current_hand, dealer_card_val, hand_value)
 
-                        if Player.split_strategy[player_card_val][dealer_card_val] == 'Y':
-                            return Actions.SPLIT
+            # Basic with counting deviations
+            case StrategyType.BASIC_COUNTING:
+                return basic_strategy_deviations(current_hand, dealer_card_val,
+                                                 hand_value, true_count)
 
-                # Check soft totals
-                if current_hand.hand_type == HandType.SOFT:
-                    if int(hand_value) == 21:
-                        return Actions.STAND
-
-                    action_to_do = Player.soft_totals_strategy[hand_value][dealer_card_val]
-
-                    # Can't double after hitting
-                    if len(current_hand.cards) > 2 and action_to_do == 'D':
-                        action_to_do = 'H'
-
-                    return STRING_TO_ACTION[action_to_do]
-
-                # Check hard totals
-                if int(hand_value) < 8:
-                    return Actions.HIT
-                if int(hand_value) > 17:
-                    return Actions.STAND
-
-                action_to_do = Player.hard_totals_strategy[hand_value][dealer_card_val]
-
-                # Can't double after hitting
-                if len(current_hand.cards) > 2 and action_to_do == 'D':
-                    action_to_do = 'H'
-
-                return STRING_TO_ACTION[action_to_do]
+            # No bust
+            case StrategyType.NO_BUST:
+                return no_bust_strategy(current_hand, dealer_card_val, hand_value)
 
             # Default
             case _:
-                return Actions.STAND
+                return NotImplementedError
 
-    def take_insurance(self):
+    def take_insurance(self, true_count: float):
         """Whether player will take insurance."""
         if self.total_money < INSURANCE_COST * self.base_bet:
             return False
-        return False
+        return true_count >= 3
 
     def payout(self, result, bet):
         """Payout players based on game results."""
