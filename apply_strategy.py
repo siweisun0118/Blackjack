@@ -23,7 +23,10 @@ def basic_strategy(current_hand, dealer_card_val: str, hand_value: str):
 
         # Can't double after hitting
         if len(current_hand.cards) > 2 and action_to_do == 'D':
-            action_to_do = 'H'
+            if current_hand.total >= 18:
+                basic_strat = 'S'
+            else:
+                basic_strat = 'H'
 
         return STRING_TO_ACTION[action_to_do]
 
@@ -67,11 +70,14 @@ def basic_strategy_deviations(current_hand, dealer_card_val: str,
 
         # Can't double after hitting
         if len(current_hand.cards) > 2 and basic_strat == 'D':
-            basic_strat = 'H'
+            if current_hand.total >= 18:
+                basic_strat = 'S'
+            else:
+                basic_strat = 'H'
 
         # Soft total deviations should double, unless not allowed
         if should_deviate(deviation, true_count):
-            return Actions.DOUBLE if len(current_hand.cards) == 2 else Actions.HIT
+            return Actions.DOUBLE if len(current_hand.cards) == 2 else Actions.STAND
         return STRING_TO_ACTION[basic_strat]
 
     # Hard totals
@@ -129,7 +135,10 @@ def no_bust_strategy(current_hand, dealer_card_val: str, hand_value: str):
 
         # Can't double after hitting
         if len(current_hand.cards) > 2 and action_to_do == 'D':
-            action_to_do = 'H'
+            if current_hand.total >= 18:
+                action_to_do = 'S'
+            else:
+                action_to_do = 'H'
 
         return STRING_TO_ACTION[action_to_do]
 
