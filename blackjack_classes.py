@@ -277,8 +277,8 @@ class Player:
         match self.strategy:
             # Dealer
             case StrategyType.DEALER:
-                return Actions.HIT if not self.hands[hand_index].dealer_stand() \
-                    else Actions.STAND
+                return Actions.STAND if current_hand.dealer_stand() \
+                    else Actions.HIT
 
             # Basic
             case StrategyType.BASIC:
