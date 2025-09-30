@@ -15,6 +15,8 @@ def plot_player_totals(iteration: int, player_name: str, player_strategy: str, t
     plt.plot(list(range(len(totals))), totals)
     plt.xlabel('Hands Played')
     plt.ylabel('Player Money')
+    # if player_strategy == 'Martingale':
+    #     plt.yscale('log')
     plt.title(player_name + ' Total Money Over Hands Played')
     plt.savefig(TARGET_DIRECTORY + player_name + '_' +
                 player_strategy + '_' + str(iteration) + '.png')

@@ -9,10 +9,11 @@ from game import Game
 def main():
     """Main method for simulating blackjack."""
     for i in range(GAMES):
-        random.seed()
+        random.seed(100 + i)
         player_list = [Player('Basic', StrategyType.BASIC, 2)]
         player_list.append(Player('Basic Counting', StrategyType.BASIC_COUNTING, 2))
         player_list.append(Player('No Bust', StrategyType.NO_BUST, 2))
+        player_list.append(Player('Martingale', StrategyType.MARTINGALE, 2))
         game = Game(players=player_list, iteration=i+1)
         game.game_loop()
         game.visualize_player_totals()

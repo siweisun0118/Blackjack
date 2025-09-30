@@ -232,6 +232,9 @@ class Game:
                 assert hand.result is not None, "HAND RESULT WAS NONE????"
                 player.payout(hand.result, hand.bet)
 
+            # Update player bets if necessary
+            player.update_bets(self.count / self.shoe.num_decks)
+
         # Update card count
         assert self.dealer_upcard
         if self.dealer_upcard.rank in NEGATIVE_COUNTS:
