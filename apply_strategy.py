@@ -20,7 +20,19 @@ def no_bust_strategy(current_hand, dealer_card_val: str):
     action_to_do = basic_strategy_helper(current_hand, dealer_card_val)
 
     # ...except we refuse to bust
-    if hand_value > 11 and current_hand.hand_type == HandType.SOFT:
+    if hand_value > 11 and current_hand.hand_type != HandType.SOFT:
+        return Actions.STAND
+    return action_to_do
+
+def zach_strategy(current_hand, dealer_card_val: str):
+    """Apply Zach's strategy."""
+    hand_value = current_hand.total
+
+    # Follow basic strategy except...
+    action_to_do = basic_strategy_helper(current_hand, dealer_card_val)
+
+    # ...except we refuse to hit above 15
+    if hand_value > 15 and current_hand.hand_type != HandType.SOFT:
         return Actions.STAND
     return action_to_do
 
