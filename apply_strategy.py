@@ -31,8 +31,8 @@ def zach_strategy(current_hand, dealer_card_val: str):
     # Follow basic strategy except...
     action_to_do = basic_strategy_helper(current_hand, dealer_card_val)
 
-    # ...except we refuse to hit above 15
-    if hand_value > 15 and current_hand.hand_type != HandType.SOFT:
+    # ...except Zach refuses to hit above 15
+    if hand_value >= 15 and current_hand.hand_type != HandType.SOFT:
         return Actions.STAND
     return action_to_do
 
@@ -112,4 +112,5 @@ def basic_strategy_helper(current_hand, dealer_card_val: str,
             if hand_value <= 11:
                 return Actions.DOUBLE if len(current_hand.cards) == 2 else Actions.HIT
 
+    assert STRING_TO_ACTION[basic_strat] != Actions.NOSPLIT
     return STRING_TO_ACTION[basic_strat]

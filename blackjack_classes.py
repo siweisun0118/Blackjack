@@ -2,7 +2,7 @@
 import json
 import random
 
-from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_strategy
+from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_strategy, zach_strategy
 from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, MARTINGALE_RATIO,\
     RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, Results, Suits, \
     StrategyType, TEN_RANKS, MIN_BET
@@ -298,9 +298,12 @@ class Player:
             case StrategyType.MARTINGALE:
                 return basic_strategy(current_hand, dealer_card_val)
 
+            case StrategyType.ZACH:
+                return zach_strategy(current_hand, dealer_card_val)
+
             # Default
             case _:
-                return NotImplementedError
+                raise NotImplementedError
 
     def take_insurance(self, true_count: float):
         """Whether player will take insurance."""
