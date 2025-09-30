@@ -123,4 +123,4 @@ ACTION_TO_STRING = {
     Actions.DOUBLE: 'D'
 }
 
-TARGET_DIRECTORY = './plots/'
+TARGET_DIRECTORY = './out/plots/'
