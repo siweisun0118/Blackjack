@@ -2,10 +2,11 @@
 import json
 import random
 
-from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_strategy, zach_strategy
-from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, MARTINGALE_RATIO,\
-    RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, Results, Suits, \
-    StrategyType, TEN_RANKS, MIN_BET
+from apply_strategy import basic_strategy, basic_strategy_deviations, \
+    no_bust_strategy, zach_strategy
+from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, \
+    MARTINGALE_RATIO, RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, \
+    Results, Suits, StrategyType, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
@@ -298,6 +299,7 @@ class Player:
             case StrategyType.MARTINGALE:
                 return basic_strategy(current_hand, dealer_card_val)
 
+            # Zach
             case StrategyType.ZACH:
                 return zach_strategy(current_hand, dealer_card_val)
 
@@ -354,7 +356,7 @@ class Player:
             return
 
         if self.strategy == StrategyType.BASIC_COUNTING:
-            self.base_bet = max(MIN_BET, MIN_BET * (2 ** (true_count // BET_SPREAD_RATIO)))
+            self.base_bet = max(MIN_BET, MIN_BET * (2 ** (true_count // BET_SPREAD_RATIO + 1)))
             self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
         elif self.strategy == StrategyType.MARTINGALE:
             # Double base bet if more hands lost than won
@@ -376,4 +378,4 @@ class Player:
         """Reset hands for the player."""
         self.hands.clear()
         for _ in range(self.num_hands):
-            self.hands.append(Hand())
+            self.hands.append(Hand(bet=int(self.base_bet)))

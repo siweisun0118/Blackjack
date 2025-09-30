@@ -220,7 +220,7 @@ class Game:
                     hand.result = Results.LOSE
 
     def payout_players(self):
-        """Manage paying out players according to the results."""
+        """Manage paying out players according to the results and update their bets."""
         player: Player
         hand: Hand
 

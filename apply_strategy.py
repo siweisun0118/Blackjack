@@ -10,7 +10,7 @@ def basic_strategy(current_hand, dealer_card_val: str) -> Actions:
 def basic_strategy_deviations(current_hand, dealer_card_val: str,
                               true_count: float) -> Actions:
     """Apply basic strategy with card counting."""
-    return basic_strategy_helper(current_hand, dealer_card_val, true_count, False)
+    return basic_strategy_helper(current_hand, dealer_card_val, true_count, True)
 
 def no_bust_strategy(current_hand, dealer_card_val: str):
     """Apply strategy that just tries not to bust."""

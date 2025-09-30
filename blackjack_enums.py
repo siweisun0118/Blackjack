@@ -11,10 +11,10 @@ INSURANCE_LIMIT = 3 # Count before insurance should be taken
 BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
 STARTING_MONEY = 1000
-ROUNDS = 10000
+ROUNDS = 300
 GAMES = 30
 BET_SPREAD_RATIO = 1.5 # Spread ratio for counting strategy
-MARTINGALE_RATION = 2
+MARTINGALE_RATIO = 2
 
 class HandType(Enum):
     """Types of hands."""
