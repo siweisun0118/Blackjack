@@ -133,7 +133,7 @@ def no_bust_strategy(current_hand, dealer_card_val: str, hand_value: str):
 
         return STRING_TO_ACTION[action_to_do]
 
-    # Check hard totals
+    # Check hard totals, except we refuse to bust
     if int(hand_value) < 8:
         return Actions.HIT
     if int(hand_value) > 11:

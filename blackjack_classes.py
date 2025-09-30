@@ -3,7 +3,7 @@ import json
 import random
 
 from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_strategy
-from blackjack_enums import BLACKJACK_PAYOUT, INSURANCE_COST,\
+from blackjack_enums import BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT,\
     RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, Results, Suits, \
     StrategyType, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
@@ -33,15 +33,16 @@ class Card:
 
 class Hand:
     """Class representing a hand in Blackjack."""
-    def __init__(self, cards = None, dealer = False):
+    def __init__(self, cards = None, dealer = False, bet = MIN_BET):
         self.cards = cards if cards else []
         self.hand_type = HandType.HARD
         self.total = self.get_best_total()
         self.dealer = dealer
         self.can_get_more = True
         self.result = None
-        self.bet = MIN_BET
+        self.bet = bet
         self.split_hand = False
+        self.doubled_hand = False
 
     def __str__(self):
         """String representation of a hand."""
@@ -108,6 +109,7 @@ class Hand:
         self.hit(card)
         self.can_get_more = False
         self.bet *= 2
+        self.doubled_hand = True
 
     def stand(self):
         """Player stands on hand."""
@@ -166,6 +168,10 @@ class Shoe:
 
         random.shuffle(self.shoe)
 
+    def deal_one(self):
+        """Deal out a single card from the top (back) of the shoe."""
+        return self.shoe.pop()
+
 class Player:
     """Class representing a blackjack player."""
     split_strategy = {}
@@ -190,6 +196,7 @@ class Player:
         self.losses = 0
         self.pushes =  0
         self.blackjacks = 0
+        self.insured = 0
 
         # All players start at min bets except for the dealer
         self.base_bet = MIN_BET if not dealer else 0
@@ -210,14 +217,28 @@ class Player:
 
         if self.status == PlayerStatus.ACTIVE:
             for hand in self.hands:
-                print_string += str(hand) + '\t\t'
+                print_string += str(hand) + '\n\t\t'
 
                 if self.strategy != StrategyType.DEALER and self.status == PlayerStatus.ACTIVE:
                     assert hand and hand.result
-                    print_string += 'Hand status: ' + hand.result.name + '\n\n\t'
+                    if hand.split_hand:
+                        print_string += 'Hand Split' + '\n\t\t'
+                    if hand.doubled_hand:
+                        print_string += 'Hand Doubled Down' + '\n\t\t'
+
+                    if hand.result == Results.BLACKJACK:
+                        value = ' ' + str(BLACKJACK_PAYOUT * hand.bet)
+                    elif hand.result == Results.LOSE:
+                        value = ' -' + str(hand.bet)
+                    elif hand.result == Results.WIN:
+                        value = ' ' + str(hand.bet)
+                    else:
+                        value = ''
+
+                    print_string += 'Hand status: ' + hand.result.name + value + '\n\n\t'
 
         if self.strategy != StrategyType.DEALER:
-            print_string += 'Player ' + self.name + ' currently has this much money: $' + \
+            print_string += 'Player ' + self.name + ' currently has this much money: ' + \
                 str(self.total_money) + '\n\t'
             print_string += 'Max money: ' + str(self.max_money) + '\n\t'
             print_string += 'Min money: ' + str(self.min_money) + '\n\t'
@@ -225,7 +246,8 @@ class Player:
             print_string += 'Wins: ' + str(self.wins) + '\n\t'
             print_string += 'Losses: ' + str(self.losses) + '\n\t'
             print_string += 'Pushes: ' + str(self.pushes) + '\n\t'
-            print_string += 'Blackjacks: ' + str(self.blackjacks) + '\n\t' + \
+            print_string += 'Blackjacks: ' + str(self.blackjacks) + '\n\t'
+            print_string += 'Insured: ' + str(self.insured) + '\n\t' + \
                 '\n\t---------------------\n\n\t'
 
         return print_string
@@ -277,9 +299,11 @@ class Player:
 
     def take_insurance(self, true_count: float):
         """Whether player will take insurance."""
+        if self.strategy != StrategyType.BASIC_COUNTING:
+            return False
         if self.total_money < INSURANCE_COST * self.base_bet:
             return False
-        return true_count >= 3
+        return true_count >= INSURANCE_LIMIT
 
     def payout(self, result, bet):
         """Payout players based on game results."""
@@ -295,12 +319,19 @@ class Player:
                 self.blackjacks += 1
             case Results.PUSH:
                 self.pushes += 1
+            case Results.INSURED:
+                self.insured += 1
+            case Results.EVEN_MONEY:
+                self.insured += 1
+                self.total_money += bet
+            case _:
+                raise NotImplementedError
 
         self.max_money = max(self.max_money, self.total_money)
         self.min_money = min(self.min_money, self.total_money)
 
         # Mark player as inactive if they run out of money
-        if self.total_money < self.num_hands * bet:
+        if self.total_money < self.num_hands * self.base_bet:
             self.status = PlayerStatus.INACTIVE
             self.hands.clear()
 

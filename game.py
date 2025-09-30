@@ -36,7 +36,7 @@ class Game:
 
     def get_next_card(self, dealer_facedown = False):
         """Get next card from the shoe. Assumes that there is a card in the shoe."""
-        next_card = self.shoe.shoe.pop()
+        next_card = self.shoe.deal_one()
 
         # Adjust count if necessary
         # First dealer card is face-down and should not be included yet
@@ -45,7 +45,7 @@ class Game:
                 self.count -= 1
             elif next_card.rank in POSITIVE_COUNTS:
                 self.count += 1
-        return self.shoe.shoe.pop()
+        return next_card
 
     def shuffle_shoe(self):
         """Shuffle the shoe."""
@@ -112,7 +112,7 @@ class Game:
                 if player.take_insurance(self.count / self.shoe.num_decks):
                     if dealer_blackjack:
                         for hand in player.hands:
-                            hand.result = Results.LOSE
+                            hand.result = Results.INSURED
                             hand.can_get_more = False
                     else:
                         for hand in player.hands:
@@ -143,7 +143,10 @@ class Game:
 
             for hand in player.hands:
                 if hand.total == HandType.BLACKJACK:
-                    if dealer_blackjack:
+                    if dealer_blackjack and player.take_insurance(self.count / self.shoe.num_decks):
+                        player.total_money += hand.bet
+                        hand.result = Results.EVEN_MONEY
+                    elif dealer_blackjack:
                         hand.result = Results.PUSH
                     else:
                         hand.result = Results.BLACKJACK

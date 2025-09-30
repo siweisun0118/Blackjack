@@ -8,7 +8,7 @@ DEALER_HAND_COUNT = 1
 DEALER_STAND = 17
 CARDS_IN_DECK = 52
 INSURANCE_LIMIT = 3 # Count before insurance should be taken
-BLACKJACK_PAYOUT = 1.5
+BLACKJACK_PAYOUT = 2.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
 STARTING_MONEY = 1000
 GAME_COUNT = 100000
@@ -26,6 +26,8 @@ class Results(Enum):
     LOSE = 2
     PUSH = 3
     BLACKJACK = 4
+    INSURED = 5
+    EVEN_MONEY = 6
 
 class PlayerStatus(Enum):
     """Whether player is still actively playing."""

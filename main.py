@@ -11,9 +11,10 @@ def main():
     """Main method for simulating blackjack."""
     # parse_files()
 
-    random.seed(101)
+    random.seed(116)
     player_list = [Player('Basic', StrategyType.BASIC, 2)]
     player_list.append(Player('Basic Counting', StrategyType.BASIC_COUNTING, 2))
+    player_list.append(Player('No Bust', StrategyType.NO_BUST, 2))
     game = Game(players=player_list)
     game.game_loop()
     # random.seed(103)
