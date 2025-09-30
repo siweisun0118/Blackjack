@@ -1,19 +1,21 @@
 """Module for primary Game class."""
 
 from blackjack_classes import Hand, Player, Shoe, Card
-from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, GAME_COUNT, \
-    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, STARTING_MONEY, TEN_RANKS, Actions, \
+from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, \
+    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, STARTING_MONEY, TEN_RANKS, Actions, \
     HandType, PlayerStatus, Ranks, Results, StrategyType
+from visualize import plot_player_totals
 
 
 class Game:
     """Class representing a blackjack game."""
-    def __init__(self, players = None):
+    def __init__(self, players = None, iteration = 1):
         self.players = players if players else []
         self.shoe = Shoe()
         self.dealer_upcard = None
         self.count = 0
         self.rounds_played = 0
+        self.iteration = iteration # Not used by actual game object
 
         # Add dealer as a player
         # Dealer only ever plays one hand and has no bet
@@ -57,7 +59,7 @@ class Game:
         player: Player
 
         overall_results = []
-        while self.check_active_players() and self.rounds_played < GAME_COUNT:
+        while self.check_active_players() and self.rounds_played < ROUNDS:
             self.deal()
             self.play_hands()
             self.determine_winners()
@@ -253,3 +255,11 @@ class Game:
             if player.status == PlayerStatus.ACTIVE:
                 return True
         return False
+
+    def visualize_player_totals(self):
+        """Visualize players' money over rounds."""
+        player: Player
+        for player in self.players:
+            if player.strategy == StrategyType.DEALER:
+                continue
+            plot_player_totals(self.iteration, player.name, player.strategy.name, player.totals)

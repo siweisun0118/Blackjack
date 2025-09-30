@@ -8,10 +8,11 @@ DEALER_HAND_COUNT = 1
 DEALER_STAND = 17
 CARDS_IN_DECK = 52
 INSURANCE_LIMIT = 3 # Count before insurance should be taken
-BLACKJACK_PAYOUT = 2.5
+BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
 STARTING_MONEY = 1000
-GAME_COUNT = 100000
+ROUNDS = 100000
+GAMES = 10
 
 class HandType(Enum):
     """Types of hands."""
@@ -119,3 +120,5 @@ ACTION_TO_STRING = {
     Actions.STAND: 'S',
     Actions.DOUBLE: 'D'
 }
+
+TARGET_DIRECTORY = './plots/'

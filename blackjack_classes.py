@@ -9,6 +9,7 @@ from blackjack_enums import BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT,\
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
+
 class Card:
     """Class representing a single card."""
     def __init__(self, rank, suit = Suits.NONE):
@@ -191,6 +192,7 @@ class Player:
         self.max_money = STARTING_MONEY
         self.min_money = STARTING_MONEY
         self.status = PlayerStatus.ACTIVE
+        self.totals = [STARTING_MONEY]
 
         self.wins = 0
         self.losses = 0
@@ -334,6 +336,9 @@ class Player:
         if self.total_money < self.num_hands * self.base_bet:
             self.status = PlayerStatus.INACTIVE
             self.hands.clear()
+
+        # Save current total
+        self.totals.append(self.total_money)
 
     def reset_hands(self):
         """Reset hands for the player."""

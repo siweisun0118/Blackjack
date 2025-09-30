@@ -1,2 +1,3 @@
-*.txt
+*temp*.txt
 __pycache__
+*.png
