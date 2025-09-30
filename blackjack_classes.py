@@ -3,7 +3,7 @@ import json
 import random
 
 from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_strategy
-from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT,\
+from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, MARTINGALE_RATIO,\
     RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, Results, Suits, \
     StrategyType, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
@@ -169,7 +169,7 @@ class Shoe:
 
         random.shuffle(self.shoe)
 
-    def deal_one(self):
+    def deal_one(self) -> Card:
         """Deal out a single card from the top (back) of the shoe."""
         return self.shoe.pop()
 
@@ -274,7 +274,6 @@ class Player:
         """Apply player strategy to target hand.
            Return whether to hit, stand, double, or split."""
         current_hand = self.hands[hand_index]
-        hand_value = str(self.hands[hand_index].total)
         dealer_card_val = RANK_TO_STRING[dealer_upcard.rank]
         match self.strategy:
             # Dealer
@@ -284,20 +283,20 @@ class Player:
 
             # Basic
             case StrategyType.BASIC:
-                return basic_strategy(current_hand, dealer_card_val, hand_value)
+                return basic_strategy(current_hand, dealer_card_val)
 
             # Basic with counting deviations
             case StrategyType.BASIC_COUNTING:
                 return basic_strategy_deviations(current_hand, dealer_card_val,
-                                                 hand_value, true_count)
+                                                 true_count)
 
             # No bust
             case StrategyType.NO_BUST:
-                return no_bust_strategy(current_hand, dealer_card_val, hand_value)
+                return no_bust_strategy(current_hand, dealer_card_val)
 
             # Martingale
             case StrategyType.MARTINGALE:
-                return basic_strategy(current_hand, dealer_card_val, hand_value)
+                return basic_strategy(current_hand, dealer_card_val)
 
             # Default
             case _:
@@ -365,7 +364,8 @@ class Player:
                     won += 1
 
             if lost > won:
-                self.base_bet = min(self.base_bet * 2, self.total_money / self.num_hands)
+                self.base_bet = min(self.base_bet * MARTINGALE_RATIO,
+                                    self.total_money / self.num_hands)
             else:
                 self.base_bet = MIN_BET
 

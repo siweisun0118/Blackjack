@@ -1,2 +1,4 @@
 Implement better printing for game state
 Implement remaining strategies
+Add getopt
+Double check counting algorithm
