@@ -1,19 +1,14 @@
 """Specific denonyms, constants, and definitions used for Blackjack."""
 from enum import Enum
 
-
 MAX_TOTAL = 21
-MIN_BET = 5
 DEALER_HAND_COUNT = 1
 DEALER_STAND = 17
 CARDS_IN_DECK = 52
 INSURANCE_LIMIT = 3 # Count before insurance should be taken
-BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
-STARTING_MONEY = 10000
-ROUNDS = 10000
-GAMES = 30
 BET_SPREAD_RATIO = 1.1 # Spread ratio for counting strategy
+MARTINGALE_RATIO = 2
 
 class HandType(Enum):
     """Types of hands."""
