@@ -372,8 +372,8 @@ class Player:
                 elif hand.result == Results.BLACKJACK:
                     profit += BLACKJACK_PAYOUT * hand.bet
 
-            self.base_bet -= profit
-            self.base_bet = min(self.base_bet, self.total_money)
+            self.base_bet -= (profit / self.num_hands)
+            self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
             self.base_bet = max(self.base_bet, MIN_BET)
 
             if self.total_money < MIN_BET:

@@ -71,7 +71,7 @@ class Game:
 
             # Update count and print status
             self.rounds_played += 1
-            print(self)
+            # print(self)
             self.reset_hands()
 
         for player in self.players:
