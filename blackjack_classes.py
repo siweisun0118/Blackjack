@@ -2,7 +2,7 @@
 import json
 import random
 
-from apply_strategy import basic_strategy, basic_strategy_deviations, \
+from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_low_strategy, \
     no_bust_strategy, zach_strategy
 from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, \
     MARTINGALE_RATIO, RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, \
@@ -295,6 +295,10 @@ class Player:
             case StrategyType.NO_BUST:
                 return no_bust_strategy(current_hand, dealer_card_val)
 
+            # No bust low
+            case StrategyType.NO_BUST_LOW:
+                return no_bust_low_strategy(current_hand, dealer_card_val)
+
             # Martingale
             case StrategyType.MARTINGALE:
                 return basic_strategy(current_hand, dealer_card_val)
@@ -335,7 +339,7 @@ class Player:
                 self.insured += 1
                 self.total_money += bet
             case _:
-                raise NotImplementedError
+                assert False
 
         self.max_money = max(self.max_money, self.total_money)
         self.min_money = min(self.min_money, self.total_money)
@@ -365,13 +369,17 @@ class Player:
             for hand in self.hands:
                 if hand.result == Results.LOSE:
                     lost += 1
+
+                    # Doubled hands count as two losses
+                    if hand.doubled_hand:
+                        lost += 1
                 elif hand.result in {Results.WIN, Results.BLACKJACK}:
                     won += 1
 
             if lost > won:
-                self.base_bet = min(self.base_bet * MARTINGALE_RATIO,
+                self.base_bet = min(self.base_bet * (MARTINGALE_RATIO ** (lost - won)),
                                     self.total_money / self.num_hands)
-            else:
+            elif won > lost:
                 self.base_bet = MIN_BET
 
     def reset_hands(self):

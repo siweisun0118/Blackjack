@@ -9,9 +9,9 @@ from visualize import plot_player_totals
 
 class Game:
     """Class representing a blackjack game."""
-    def __init__(self, players = None, iteration = 1):
+    def __init__(self, players = None, iteration = 1, num_decks = 8):
         self.players = players if players else []
-        self.shoe = Shoe()
+        self.shoe = Shoe(num_decks)
         self.dealer_upcard = None
         self.count = 0
         self.rounds_played = 0

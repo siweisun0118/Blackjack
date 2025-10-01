@@ -13,9 +13,10 @@ def main():
         player_list = [Player('Basic', StrategyType.BASIC, 2)]
         player_list.append(Player('Basic Counting', StrategyType.BASIC_COUNTING, 2))
         player_list.append(Player('No Bust', StrategyType.NO_BUST, 2))
-        player_list.append(Player('Martingale', StrategyType.MARTINGALE, 2))
+        player_list.append(Player('Martingale', StrategyType.MARTINGALE, 1))
         player_list.append(Player('Zach', StrategyType.ZACH, 2))
-        game = Game(players=player_list, iteration=i+1)
+        player_list.append(Player('No Bust Low', StrategyType.NO_BUST_LOW, 2))
+        game = Game(players=player_list, iteration=i+1, num_decks=8)
         game.game_loop()
         game.visualize_player_totals()
 
