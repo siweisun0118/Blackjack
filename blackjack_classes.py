@@ -5,7 +5,7 @@ import random
 from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_low_strategy, \
     no_bust_strategy, zach_strategy
 from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, \
-    MARTINGALE_RATIO, RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, \
+    RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, \
     Results, Suits, StrategyType, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
@@ -363,24 +363,22 @@ class Player:
             self.base_bet = max(MIN_BET, MIN_BET * (2 ** (true_count // BET_SPREAD_RATIO + 1)))
             self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
         elif self.strategy == StrategyType.MARTINGALE:
-            # Double base bet if more hands lost than won
-            lost = 0
-            won = 0
+            profit = 0
             for hand in self.hands:
                 if hand.result == Results.LOSE:
-                    lost += 1
+                    profit -= hand.bet
+                elif hand.result == Results.WIN:
+                    profit += hand.bet
+                elif hand.result == Results.BLACKJACK:
+                    profit += BLACKJACK_PAYOUT * hand.bet
 
-                    # Doubled hands count as two losses
-                    if hand.doubled_hand:
-                        lost += 1
-                elif hand.result in {Results.WIN, Results.BLACKJACK}:
-                    won += 1
+            self.base_bet -= profit
+            self.base_bet = min(self.base_bet, self.total_money)
+            self.base_bet = max(self.base_bet, MIN_BET)
 
-            if lost > won:
-                self.base_bet = min(self.base_bet * (MARTINGALE_RATIO ** (lost - won)),
-                                    self.total_money / self.num_hands)
-            elif won > lost:
-                self.base_bet = MIN_BET
+            if self.total_money < MIN_BET:
+                self.base_bet = 0
+                self.status = PlayerStatus.INACTIVE
 
     def reset_hands(self):
         """Reset hands for the player."""

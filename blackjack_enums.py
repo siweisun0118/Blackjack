@@ -14,7 +14,6 @@ STARTING_MONEY = 1000000
 ROUNDS = 100000
 GAMES = 30
 BET_SPREAD_RATIO = 1.1 # Spread ratio for counting strategy
-MARTINGALE_RATIO = 2
 
 class HandType(Enum):
     """Types of hands."""
