@@ -54,11 +54,11 @@ class Game:
         self.count = 0
         self.shoe.shuffle()
 
-    def game_loop(self):
+    def game_loop(self) -> dict:
         """Main blackjack gameplay loop."""
         player: Player
 
-        overall_results = []
+        overall_results = {}
         while self.check_active_players() and self.rounds_played < ROUNDS:
             self.deal()
             self.play_hands()
@@ -77,7 +77,7 @@ class Game:
         for player in self.players:
             if player.strategy == StrategyType.DEALER:
                 continue
-            overall_results.append(player.total_money - STARTING_MONEY)
+            overall_results[player.name] = player.total_money - STARTING_MONEY
 
         return overall_results
 
@@ -118,7 +118,7 @@ class Game:
                             hand.can_get_more = False
                     else:
                         for hand in player.hands:
-                            player.total_money -= INSURANCE_COST * player.base_bet
+                            player.total_money -= INSURANCE_COST * hand.bet
                 else:
                     if dealer_blackjack:
                         for hand in player.hands:
@@ -165,7 +165,7 @@ class Game:
             for hand_index, hand in enumerate(player.hands):
                 while hand.can_get_more:
                     action = player.apply_strategy(hand_index, self.dealer_upcard, \
-                        self.count / self.shoe.num_decks)
+                        self.count / (len(self.shoe) / 52))
 
                     match action:
                         case Actions.HIT:

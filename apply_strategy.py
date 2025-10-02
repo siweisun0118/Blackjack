@@ -1,4 +1,6 @@
 """Module that applies blackjack strategy logic."""
+import random
+
 import blackjack_classes as c
 from blackjack_enums import RANK_TO_STRING, STRING_TO_ACTION, Actions, HandType
 
@@ -48,6 +50,19 @@ def zach_strategy(current_hand, dealer_card_val: str):
     if hand_value >= 15 and current_hand.hand_type != HandType.SOFT:
         return Actions.STAND
     return action_to_do
+
+def random_strategy(current_hand):
+    """Generate actions randomly."""
+    available_actions = [Actions.HIT, Actions.STAND]
+
+    # Can we split or double?
+    if len(current_hand.cards) == 2:
+        if current_hand.cards[0] == current_hand.cards[1]:
+            available_actions.append(Actions.SPLIT)
+
+        available_actions.append(Actions.DOUBLE)
+
+    return random.choice(available_actions)
 
 def should_deviate(deviation: str, true_count: float):
     """Whether we should deviate from basic strategy."""

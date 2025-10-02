@@ -3,8 +3,8 @@ import json
 import random
 
 from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_low_strategy, \
-    no_bust_strategy, zach_strategy
-from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, \
+    no_bust_strategy, random_strategy, zach_strategy
+from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, INSURANCE_COST, INSURANCE_LIMIT, MAX_TOTAL, \
     RANK_TO_STRING, STARTING_MONEY, Actions, HandType, PlayerStatus, Ranks, \
     Results, Suits, StrategyType, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
@@ -85,14 +85,14 @@ class Hand:
                 self.hand_type = HandType.SOFT
                 total += 1
             else:
-                total += card.get_card_value()
+                total += value
 
         # Aces can be 1 or 11
-        if self.hand_type == HandType.SOFT and total <= 11:
+        if self.hand_type == HandType.SOFT and total <= MAX_TOTAL - 10:
             return total + 10
 
         # Too many
-        if total > 21:
+        if total > MAX_TOTAL:
             self.hand_type = HandType.BUST
             self.result = Results.LOSE
             self.can_get_more = False
@@ -158,6 +158,9 @@ class Shoe:
             string_to_print += (str(card) + '\n')
 
         return string_to_print
+
+    def __len__(self):
+        return len(self.shoe)
 
     def shuffle(self):
         """Reset and reshuffle the current shoe."""
@@ -307,6 +310,10 @@ class Player:
             case StrategyType.ZACH:
                 return zach_strategy(current_hand, dealer_card_val)
 
+            # Random
+            case StrategyType.RANDOM:
+                return random_strategy(current_hand)
+
             # Default
             case _:
                 raise NotImplementedError
@@ -345,7 +352,7 @@ class Player:
         self.min_money = min(self.min_money, self.total_money)
 
         # Mark player as inactive if they run out of money
-        if self.total_money < self.num_hands * self.base_bet:
+        if self.total_money < self.num_hands * MIN_BET:
             self.status = PlayerStatus.INACTIVE
             self.hands.clear()
 
@@ -360,7 +367,7 @@ class Player:
             return
 
         if self.strategy == StrategyType.BASIC_COUNTING:
-            self.base_bet = max(MIN_BET, MIN_BET * (2 ** (true_count // BET_SPREAD_RATIO + 1)))
+            self.base_bet = max(MIN_BET, MIN_BET * (3 ** (true_count // BET_SPREAD_RATIO)))
             self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
         elif self.strategy == StrategyType.MARTINGALE:
             profit = 0
@@ -373,12 +380,8 @@ class Player:
                     profit += BLACKJACK_PAYOUT * hand.bet
 
             self.base_bet -= (profit / self.num_hands)
+            self.base_bet = max(MIN_BET, self.base_bet)
             self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
-            self.base_bet = max(self.base_bet, MIN_BET)
-
-            if self.total_money < MIN_BET:
-                self.base_bet = 0
-                self.status = PlayerStatus.INACTIVE
 
     def reset_hands(self):
         """Reset hands for the player."""
