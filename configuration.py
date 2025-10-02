@@ -69,7 +69,6 @@ class Configuration():
 
     def __get_next_step_main(self):
         self.__print_status_main()
-        self.terminal.refresh()
         result = self.terminal.getkey()
         match result.upper():
             case "T":
@@ -89,7 +88,7 @@ class Configuration():
             case "\n":
                 self.__config_step = ConfigurationStep.DONE
             case _:
-                curses.beep()
+                self.terminal.handle_key_fallthrough(result)
 
     def __print_status_main(self):
         self.terminal.clear()
@@ -164,7 +163,7 @@ class Configuration():
                 StrategyType.BASIC
             ))
         else:
-            curses.beep()
+            self.terminal.handle_key_fallthrough(result)
     
     def __get_next_step_player_entry(self):
         self.terminal.clear()
@@ -185,4 +184,4 @@ class Configuration():
         elif result == "H":
             player.num_hands = self.terminal.prompt_int(f"Enter the number of hands for {player.name}:")
         else:
-            curses.beep()
+            self.terminal.handle_key_fallthrough(result)

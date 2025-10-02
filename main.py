@@ -22,7 +22,6 @@ def main():
             game.game_loop()
             game.visualize_player_totals()
         terminal.show_dialog("Done! Press any key to continue.")
-        terminal.refresh()
         terminal.getkey()
     finally:
         terminal.cleanup()
