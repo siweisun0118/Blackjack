@@ -1,27 +1,33 @@
 """Module for primary Game class."""
 
-from blackjack_classes import Hand, Player, Shoe, Card
+from typing import Callable
+from blackjack_classes import Hand, Shoe, Card
 from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, STARTING_MONEY, TEN_RANKS, Actions, \
+    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, TEN_RANKS, Actions, \
     HandType, PlayerStatus, Ranks, Results, StrategyType
+from configuration import Configuration, PlayerConfig
+from player import Player
 from visualize import plot_player_totals
 
 
 class Game:
     """Class representing a blackjack game."""
-    def __init__(self, players = None, iteration = 1, num_decks = 8):
-        self.players = players if players else []
+    def __init__(self, app_config: Configuration, iteration = 1, num_decks = 8):
+        configToPlayer: Callable[[PlayerConfig], Player] = lambda playerConfig: Player(playerConfig, app_config)
+        self.players = list(map(configToPlayer, app_config.player_list))
         self.shoe = Shoe(num_decks)
         self.dealer_upcard = None
         self.count = 0
         self.rounds_played = 0
         self.iteration = iteration # Not used by actual game object
+        self.app_config = app_config
 
         # Add dealer as a player
         # Dealer only ever plays one hand and has no bet
-        self.players.append(Player("Dealer - Jake",
+        self.players.append(Player(PlayerConfig("Dealer - Jake",
                                    StrategyType.DEALER,
-                                   DEALER_HAND_COUNT,
+                                   DEALER_HAND_COUNT),
+                                   app_config,
                                    None,
                                    True))
 
@@ -59,7 +65,7 @@ class Game:
         player: Player
 
         overall_results = []
-        while self.check_active_players() and self.rounds_played < ROUNDS:
+        while self.check_active_players() and self.rounds_played < self.app_config.rounds:
             self.deal()
             self.play_hands()
             self.determine_winners()
@@ -71,13 +77,13 @@ class Game:
 
             # Update count and print status
             self.rounds_played += 1
-            # print(self)
+            #self.app_config.terminal.print(str(self)) TODO MAKE THIS BETTER WITH CURSES/UI
             self.reset_hands()
 
         for player in self.players:
             if player.strategy == StrategyType.DEALER:
                 continue
-            overall_results.append(player.total_money - STARTING_MONEY)
+            overall_results.append(player.total_money - self.app_config.starting_money)
 
         return overall_results
 
@@ -111,7 +117,7 @@ class Game:
                     continue
 
                 # Insurance calculations
-                if player.take_insurance(self.count / self.shoe.num_decks):
+                if self.app_config.insurance_available and player.take_insurance(self.count / self.shoe.num_decks):
                     if dealer_blackjack:
                         for hand in player.hands:
                             hand.result = Results.INSURED

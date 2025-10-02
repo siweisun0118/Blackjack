@@ -1,6 +1,7 @@
 """Module that applies blackjack strategy logic."""
 import blackjack_classes as c
 from blackjack_enums import RANK_TO_STRING, STRING_TO_ACTION, Actions, HandType
+import player as p
 
 
 def basic_strategy(current_hand, dealer_card_val: str) -> Actions:
@@ -73,14 +74,14 @@ def basic_strategy_helper(current_hand, dealer_card_val: str,
     if len(current_hand.cards) == 2:
         if current_hand.cards[0] == current_hand.cards[1]:
             player_card_val = RANK_TO_STRING[current_hand.cards[0].rank]
-            basic_strat: str = c.Player.split_strategy[player_card_val][dealer_card_val]
-            deviation: str = c.Player.split_dev[player_card_val][dealer_card_val]
+            basic_strat: str = p.Player.split_strategy[player_card_val][dealer_card_val]
+            deviation: str = p.Player.split_dev[player_card_val][dealer_card_val]
 
             # Split deviations always split
             if is_counting:
                 if should_deviate(deviation, true_count):
                     return Actions.SPLIT
-            if c.Player.split_strategy[player_card_val][dealer_card_val] == 'Y':
+            if p.Player.split_strategy[player_card_val][dealer_card_val] == 'Y':
                 return Actions.SPLIT
 
     # Soft totals
@@ -88,8 +89,8 @@ def basic_strategy_helper(current_hand, dealer_card_val: str,
         if hand_value == 21:
             return Actions.STAND
 
-        basic_strat: str = c.Player.soft_totals_strategy[hand_value_str][dealer_card_val]
-        deviation: str = c.Player.soft_totals_dev[hand_value_str][dealer_card_val]
+        basic_strat: str = p.Player.soft_totals_strategy[hand_value_str][dealer_card_val]
+        deviation: str = p.Player.soft_totals_dev[hand_value_str][dealer_card_val]
 
         # Can't double after hitting
         if len(current_hand.cards) > 2 and basic_strat == 'D':
@@ -110,8 +111,8 @@ def basic_strategy_helper(current_hand, dealer_card_val: str,
     if hand_value > 17:
         return Actions.STAND
 
-    basic_strat = c.Player.hard_totals_strategy[hand_value_str][dealer_card_val]
-    deviation: str = c.Player.hard_totals_dev[hand_value_str][dealer_card_val]
+    basic_strat = p.Player.hard_totals_strategy[hand_value_str][dealer_card_val]
+    deviation: str = p.Player.hard_totals_dev[hand_value_str][dealer_card_val]
 
     # Can't double after hitting
     if len(current_hand.cards) > 2 and basic_strat == 'D':

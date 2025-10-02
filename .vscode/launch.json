@@ -1,0 +1,10 @@
+{
+    "configurations": [
+        {
+            "name": "Python: Blackjack",
+            "type": "debugpy",
+            "request": "launch",
+            "program": "main.py"
+        }
+    ]
+}
