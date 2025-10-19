@@ -1,8 +1,12 @@
 """Module that applies blackjack strategy logic."""
 import random
 
-import blackjack_classes as c
+from blackjack_classes import Hand, Strategies
 from blackjack_enums import RANK_TO_STRING, STRING_TO_ACTION, Actions, HandType
+
+
+# Instantiate strategies class
+strat = Strategies()
 
 
 def basic_strategy(current_hand, dealer_card_val: str) -> Actions:
@@ -22,7 +26,8 @@ def no_bust_strategy(current_hand, dealer_card_val: str):
     action_to_do = basic_strategy_helper(current_hand, dealer_card_val)
 
     # ...except we refuse to bust
-    if hand_value > 11 and current_hand.hand_type != HandType.SOFT:
+    if hand_value > 11 and current_hand.hand_type != HandType.SOFT\
+        and action_to_do == Actions.HIT:
         return Actions.STAND
     return action_to_do
 
@@ -35,7 +40,8 @@ def no_bust_low_strategy(current_hand, dealer_card_val: str):
 
     # ...except we refuse to bust when dealer hand is low
     if hand_value > 11 and current_hand.hand_type != HandType.SOFT \
-        and dealer_card_val not in {'T', 'A'} and int(dealer_card_val) < 7:
+        and dealer_card_val not in {'T', 'A'} and int(dealer_card_val) < 7\
+        and action_to_do == Actions.HIT:
         return Actions.STAND
     return action_to_do
 
@@ -46,8 +52,8 @@ def zach_strategy(current_hand, dealer_card_val: str):
     # Follow basic strategy except...
     action_to_do = basic_strategy_helper(current_hand, dealer_card_val)
 
-    # ...except Zach refuses to hit above 15
-    if hand_value >= 15 and current_hand.hand_type != HandType.SOFT:
+    # ...except Zach refuses to hit above or equal to 15
+    if hand_value >= 15 and current_hand.hand_type != HandType.SOFT and action_to_do == Actions.HIT:
         return Actions.STAND
     return action_to_do
 
@@ -78,24 +84,26 @@ def should_deviate(deviation: str, true_count: float):
 
     return deviate
 
-def basic_strategy_helper(current_hand, dealer_card_val: str,
+def basic_strategy_helper(current_hand: Hand, dealer_card_val: str,
                           true_count = 0.0, is_counting = False) -> Actions:
     """Helper method for implementing basic strategy."""
-    hand_value: int = current_hand.total
+    hand_value = current_hand.total
     hand_value_str: str = str(hand_value)
+
+    assert isinstance(hand_value, int)
 
     # Splitting
     if len(current_hand.cards) == 2:
         if current_hand.cards[0] == current_hand.cards[1]:
             player_card_val = RANK_TO_STRING[current_hand.cards[0].rank]
-            basic_strat: str = c.Player.split_strategy[player_card_val][dealer_card_val]
-            deviation: str = c.Player.split_dev[player_card_val][dealer_card_val]
+            basic_strat: str = Strategies.split_strategy[player_card_val][dealer_card_val]
+            deviation: str = Strategies.split_dev[player_card_val][dealer_card_val]
 
             # Split deviations always split
             if is_counting:
                 if should_deviate(deviation, true_count):
                     return Actions.SPLIT
-            if c.Player.split_strategy[player_card_val][dealer_card_val] == 'Y':
+            if Strategies.split_strategy[player_card_val][dealer_card_val] == 'Y':
                 return Actions.SPLIT
 
     # Soft totals
@@ -103,12 +111,12 @@ def basic_strategy_helper(current_hand, dealer_card_val: str,
         if hand_value == 21:
             return Actions.STAND
 
-        basic_strat: str = c.Player.soft_totals_strategy[hand_value_str][dealer_card_val]
-        deviation: str = c.Player.soft_totals_dev[hand_value_str][dealer_card_val]
+        basic_strat: str = Strategies.soft_totals_strategy[hand_value_str][dealer_card_val]
+        deviation: str = Strategies.soft_totals_dev[hand_value_str][dealer_card_val]
 
         # Can't double after hitting
         if len(current_hand.cards) > 2 and basic_strat == 'D':
-            if current_hand.total >= 18:
+            if hand_value >= 18:
                 basic_strat = 'S'
             else:
                 basic_strat = 'H'
@@ -125,8 +133,8 @@ def basic_strategy_helper(current_hand, dealer_card_val: str,
     if hand_value > 17:
         return Actions.STAND
 
-    basic_strat = c.Player.hard_totals_strategy[hand_value_str][dealer_card_val]
-    deviation: str = c.Player.hard_totals_dev[hand_value_str][dealer_card_val]
+    basic_strat = Strategies.hard_totals_strategy[hand_value_str][dealer_card_val]
+    deviation: str = Strategies.hard_totals_dev[hand_value_str][dealer_card_val]
 
     # Can't double after hitting
     if len(current_hand.cards) > 2 and basic_strat == 'D':

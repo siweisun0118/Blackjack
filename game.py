@@ -1,9 +1,10 @@
 """Module for primary Game class."""
 
-from blackjack_classes import Hand, Player, Shoe, Card
+from blackjack_classes import Hand, Shoe, Card
 from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, STARTING_MONEY, TEN_RANKS, Actions, \
+    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, TEN_RANKS, Actions, \
     HandType, PlayerStatus, Ranks, Results, StrategyType
+from player import Player
 from visualize import plot_player_totals
 
 
@@ -50,7 +51,7 @@ class Game:
         return next_card
 
     def shuffle_shoe(self):
-        """Shuffle the shoe."""
+        """Shuffle the shoe and reset the count."""
         self.count = 0
         self.shoe.shuffle()
 
@@ -66,7 +67,7 @@ class Game:
             self.payout_players()
 
             # Shuffle after half the deck is done
-            if len(self.shoe.shoe) < (0.5 * CARDS_IN_DECK * self.shoe.num_decks):
+            if len(self.shoe.shoe) < ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks):
                 self.shuffle_shoe()
 
             # Update count and print status
