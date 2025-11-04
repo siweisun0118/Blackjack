@@ -66,8 +66,7 @@ class Game:
             self.determine_winners()
             self.payout_players()
 
-            # Shuffle after half the deck is done
-            if len(self.shoe.shoe) < ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks):
+            if len(self.shoe.shoe) <= ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks):
                 self.shuffle_shoe()
 
             # Update count and print status
@@ -165,8 +164,9 @@ class Game:
 
             for hand_index, hand in enumerate(player.hands):
                 while hand.can_get_more:
+                    assert len(self.shoe) > 0
                     action = player.apply_strategy(hand_index, self.dealer_upcard, \
-                        self.count / (len(self.shoe) / 52))
+                        self.count / (len(self.shoe) / CARDS_IN_DECK))
 
                     match action:
                         case Actions.HIT:

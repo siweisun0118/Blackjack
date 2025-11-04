@@ -1,21 +1,24 @@
 """Specific denonyms, constants, and definitions used for Blackjack."""
 from enum import Enum
+from ordered_set import OrderedSet
 
 
 MAX_TOTAL = 21
-MIN_BET = 5
+MIN_BET = 15
+MAX_BET = 1000
 DEALER_HAND_COUNT = 1
+NUM_DECKS = 8
 DEALER_STAND = 17
 CARDS_IN_DECK = 52
 INSURANCE_LIMIT = 3 # Count before insurance should be taken
 BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
-STARTING_MONEY = 100000
-ROUNDS = 100000
-GAMES = 1
-BET_SPREAD_RATIO = 3 # Bet spread ratio for counting strategy
-COUNT_RATIO = 0.9 # Counting intervals before bets become more aggresive
-SHUFFLE_AFTER = 0.75
+STARTING_MONEY = 2000
+ROUNDS = 1000
+GAMES = 100
+BET_SPREAD_RATIO = 2.5 # Bet spread ratio for counting strategy
+COUNT_RATIO = 1 # Counting intervals before bets become more aggresive
+SHUFFLE_AFTER = 0.92
 
 class HandType(Enum):
     """Types of hands."""
@@ -23,6 +26,13 @@ class HandType(Enum):
     SOFT = 2
     BLACKJACK = 3
     BUST = 4
+
+class TableType(Enum):
+    """Table types for soft, hard, and split hands."""
+    HARD = 1
+    SOFT = 2
+    SPLIT = 3
+    SURRENDER = 4
 
 class Results(Enum):
     """Results of played rounds."""
@@ -123,5 +133,13 @@ ACTION_TO_STRING = {
     Actions.STAND: 'S',
     Actions.DOUBLE: 'D'
 }
+
+TABLE_TYPE_TO_HAND = {
+    TableType.HARD: OrderedSet([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
+    TableType.SOFT: OrderedSet([12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
+    TableType.SPLIT: OrderedSet(['A', 2, 3, 4, 5, 6, 7, 8, 9, 10])
+}
+
+COUNTS = list(range(-10, 11))
 
 TARGET_DIRECTORY = './out/plots/'

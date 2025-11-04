@@ -210,3 +210,25 @@ class Strategies:
             cls.soft_totals_dev = json.load(f)
         with open(HARD_TOTALS_DEV_JSON, 'r', encoding='utf-8') as f:
             cls.hard_totals_dev = json.load(f)
+
+class ActionExpectations:
+    """Object representing expected values of each action for a given hand."""
+    def __init__(self, hit = None, stand = None, split = None, double = None):
+        self.hit = hit
+        self.stand = stand
+        self.split = split
+        self.double = double
+
+    def __str__(self):
+        if self.hit is None or self.stand is None or self.double is None:
+            return "No data available"
+
+        print_string = 'HIT: ' + str(self.hit) + ', '
+        print_string += 'STAND: ' + str(self.stand) + ', '
+        print_string += 'DOUBLE: ' + str(self.double) + ', '
+        print_string += 'SPLIT: ' + (str(self.split) if self.split else 'N/A')
+
+        return print_string
+
+    def __repr__(self) -> str:
+        return self.__str__()
