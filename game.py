@@ -2,8 +2,8 @@
 
 from blackjack_classes import Hand, Shoe, Card
 from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, TEN_RANKS, Actions, \
-    HandType, PlayerStatus, Ranks, Results, StrategyType
+    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, \
+        TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, StrategyType, TableType
 from player import Player
 from visualize import plot_player_totals
 
@@ -66,7 +66,8 @@ class Game:
             self.determine_winners()
             self.payout_players()
 
-            if len(self.shoe.shoe) <= ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks):
+            if len(self.shoe) <= ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks)\
+                or len(self.shoe) <= 6 * self.get_total_hands():
                 self.shuffle_shoe()
 
             # Update count and print status
@@ -159,7 +160,7 @@ class Game:
         hand: Hand
         assert self.dealer_upcard is not None
         for player in self.players:
-            if player.status == PlayerStatus.INACTIVE:
+            if player.status == PlayerStatus.INACTIVE or player.strategy == StrategyType.MANUAL:
                 continue
 
             for hand_index, hand in enumerate(player.hands):
@@ -181,6 +182,84 @@ class Game:
                             new_hand.hit(self.get_next_card())
                             player.hands.append(new_hand)
 
+    @staticmethod
+    def play_hands_static(initial_action: Actions, shoe: Shoe, memo_table,
+                          upcard: Card, count: int, player_hand_total: int,
+                          dealer_hand: Hand) -> float:
+        """Play out hands depending on pre-calculated game states."""
+        assert upcard is not None
+        assert player_hand_total <= 21
+
+        # Perform initial action
+        player_additional_cards = Hand()
+        player_hands = [player_additional_cards]
+        match initial_action:
+            case Actions.HIT:
+                player_additional_cards.hit(shoe.deal_one())
+            case Actions.STAND:
+                player_additional_cards.stand()
+            case Actions.DOUBLE:
+                player_additional_cards.double(shoe.deal_one())
+            case Actions.SPLIT:
+                raise NotImplementedError
+
+        # Let dealer play as normal
+        while not dealer_hand.dealer_stand():
+            dealer_hand.hit(shoe.deal_one())
+
+        dealer_total = dealer_hand.get_best_total()
+        if isinstance(dealer_total, int):
+            assert dealer_total >= 17, dealer_hand
+        else:
+            assert dealer_total in (HandType.BLACKJACK, HandType.BUST)
+
+        # After initial action, for each actionable hand, consult the memo table
+        net_wins = 0.0
+        for hand in player_hands:
+            hand_worth = 1 if not hand.doubled_hand else 2
+            hand_total = hand.get_best_hard_total() + player_hand_total
+
+            if hand.doubled_hand or initial_action == Actions.DOUBLE:
+                assert not hand.can_get_more
+
+            if hand_total > 21:
+                net_wins -= hand_worth
+                hand.can_get_more = False
+            else:
+                table_type = TableType.HARD
+
+                # If hand can get more (i.e. didn't stand), check memo table for best outcomes
+                if hand.can_get_more:
+                    expected_value = memo_table[table_type][upcard.rank][count][hand_total].get_max(
+                        False, False)[1]
+                    assert expected_value is not None, memo_table[table_type][upcard.rank][count]
+                    net_wins += expected_value
+                    continue
+
+                # Otherwise, see if we beat the dealer
+                if dealer_total == HandType.BUST:
+                    net_wins += hand_worth
+                # Assume that player does not have a blackjack,
+                # so dealer blackjack always wins
+                elif dealer_total == HandType.BLACKJACK:
+                    net_wins -= 1 # Will not let players double on dealer blackjack
+                else:
+                    assert isinstance(hand_total, int) and isinstance(dealer_total, int)
+                    assert hand_total <= 21 and dealer_total <= 21
+                    if hand_total > dealer_total:
+                        net_wins += hand_worth
+                    elif hand_total == dealer_total:
+                        pass
+                    else:
+                        net_wins -= hand_worth
+
+            if initial_action == Actions.HIT:
+                assert not hand.doubled_hand
+                assert net_wins <= 1, hand_worth
+
+            # print(net_wins, initial_action, player_hand_total, hand_total, dealer_total)
+        return net_wins
+
     def determine_winners(self):
         """Determine winners and payouts after hand is played."""
         player: Player
@@ -197,7 +276,6 @@ class Game:
                 for hand in player.hands:
                     if hand.result is None:
                         hand.result = Results.WIN
-
             return
 
         # Otherwise, highest number wins
@@ -259,6 +337,10 @@ class Game:
             if player.status == PlayerStatus.ACTIVE:
                 return True
         return False
+
+    def get_total_hands(self):
+        """Get total number of hands in the game."""
+        return sum([len(player.hands) for player in self.players])
 
     def visualize_player_totals(self):
         """Visualize players' money over rounds."""

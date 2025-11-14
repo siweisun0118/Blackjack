@@ -1,12 +1,23 @@
 """Perform simulations to calculate correct actions for each hand."""
+import copy
+import csv
+import os
 from pprint import pprint
+import random
 from typing import Tuple
 
+import pandas as pd
+from progress.bar import ChargingBar
+
 from blackjack_classes import ActionExpectations, Card, Shoe, Hand
-from blackjack_enums import COUNTS, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, TABLE_TYPE_TO_HAND, Actions, Ranks, TableType
+from blackjack_enums import ACTION_TO_STRING, \
+    COUNTS, HANDS_TO_SIMULATE, \
+    NEGATIVE_COUNTS, ORDERED_RANKS, POSITIVE_COUNTS, \
+    TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, TableType
+from game import Game
 
 
-def build_deck_with_count_and_hand(shown_cards: list[Card], true_count=0, num_decks=8):
+def build_deck_with_count_and_hand(true_count=0, num_decks=8):
     """Build a deck based on the count."""
     shoe = Shoe(num_decks=num_decks)
     shoe.shuffle()
@@ -15,58 +26,98 @@ def build_deck_with_count_and_hand(shown_cards: list[Card], true_count=0, num_de
     for i in range(len(shoe.shoe) - 1, -1, -1):
         current_card = shoe.shoe[i]
 
-        if current_card in shown_cards:
-            del current_card
-        elif rounded_count > 0 and current_card in POSITIVE_COUNTS:
-            del current_card
+        if rounded_count == 0:
+            break
+
+        if rounded_count > 0 and current_card.rank in POSITIVE_COUNTS:
+            del shoe.shoe[i]
             rounded_count -= 1
-        elif rounded_count < 0 and current_card in NEGATIVE_COUNTS:
-            del current_card
+        elif rounded_count < 0 and current_card.rank in NEGATIVE_COUNTS:
+            del shoe.shoe[i]
             rounded_count += 1
 
     return shoe
 
-def simulate_hands(memo_table, state: Tuple[Hand, Hand], true_count: int,
-                   num_decks=8, num_hands=10000):
+def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], true_count: int,
+                   num_decks=8, num_hands=10000) -> None:
     """Simulate hands from the current state."""
-    current_hand, dealer_hand = state
+    dealer_hand, current_hand_total = state
     dealer_upcard = dealer_hand.cards[0]
-    possible_actions = [Actions.HIT, Actions.DOUBLE, Actions.STAND]
 
-    # Pare down the deck based on specifications
-    shown_cards = current_hand.cards + [dealer_upcard]
-    current_deck = build_deck_with_count_and_hand(shown_cards, true_count, num_decks)
+    possible_actions = [Actions.HIT, Actions.STAND, Actions.DOUBLE]
+    assert current_hand_total <= 21
 
-    if current_hand.can_split():
-        possible_actions.append(Actions.SPLIT)
+    # if current_hand.can_split():
+    #     possible_actions.append(Actions.SPLIT)
 
-    for _ in range(num_hands):
-        for action in possible_actions:
-            match action:
-                case Actions.HIT:
-                    current_hand.hit(current_deck.deal_one())
+    if memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total]:
+        return
+
+    results = []
+    for action in possible_actions:
+        expected_value = 0.0
+        for _ in range(num_hands):
+            # Regenerate hands and deck
+            current_deck = build_deck_with_count_and_hand(true_count, num_decks)
+            current_deck.shuffle()
+
+            dealer_hand_copy = copy.deepcopy(dealer_hand)
+            dealer_hand_copy.cards.append(current_deck.deal_one())
+            dealer_hand_copy.get_best_total()
+
+            # Calculate expected value and update memo_table
+            expected_value += Game.play_hands_static(action, current_deck, memo_table,
+                                                    dealer_upcard, true_count, current_hand_total,
+                                                    dealer_hand_copy)
+
+        results.append(expected_value / num_hands)
+
+    memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total] = \
+        ActionExpectations(results[0], results[1], results[2],
+                           results[3] if len(results) == 4 else None)
 
 def build_base_memo_table(memo_table: dict, table_type: TableType):
     """Build strategy tables and make sure 21 always stands."""
     assert table_type not in memo_table
 
     memo_table[table_type] = {}
-    for upcard in Ranks:
+    for upcard in ORDERED_RANKS:
         memo_table[table_type][upcard] = {}
 
         for count in COUNTS:
             memo_table[table_type][upcard][count] = {}
 
-            for hand in TABLE_TYPE_TO_HAND[table_type]:
-                if hand == MAX_TOTAL:
-                    memo_table[table_type][upcard][count][hand] = \
-                        ActionExpectations(0.0, 1.0, None, 0.0)
-                else:
-                    memo_table[table_type][upcard][count][hand] = ActionExpectations()
+            for hand in TABLE_TYPE_TO_HAND_TOTAL[table_type]:
+                memo_table[table_type][upcard][count][hand] = ActionExpectations()
+
+def memo_table_to_csv(memo_table, out_dir=TARGET_DIRECTORY + 'calculated_strategies'):
+    """Convert memo table to csv file."""
+    os.makedirs(out_dir, exist_ok=True)
+    for table_type in [TableType.HARD]:
+        data_to_write = [['Hand'] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])] # Header row
+        for upcard in memo_table[table_type]:
+            actions_to_do = [upcard.name]
+            for hand_total in memo_table[table_type][upcard][0]:
+                actions_to_do.append(
+                    ACTION_TO_STRING[memo_table[table_type][upcard][0][hand_total]
+                                     .get_max(True, False)[0]])
+
+            data_to_write.append(actions_to_do)
+
+        # Transpose table so that it's easier to read
+        df = pd.DataFrame(data_to_write)
+        df = df.transpose()
+        data_to_write = df.values.tolist()
+
+        with open(out_dir + '/' + table_type.name + '.csv', 'w', encoding='utf-8') as f:
+            writer = csv.writer(f)
+            writer.writerows(data_to_write)
 
 def main():
     """Driver method for building strategy tables."""
-    # Table structure: table type (hard, soft, split) -> dealer upcard -> count -> hand -> action
+    random.seed(101)
+
+    # Table structure: table type -> dealer upcard -> count -> hand total -> action
     memo_table = {}
 
     # Build base tables
@@ -76,7 +127,22 @@ def main():
 
         build_base_memo_table(memo_table, table_type)
 
-    pprint(memo_table)
+    prog_bar = ChargingBar('Processing', max=len(range(-10, 11)) * len(ORDERED_RANKS) * len(TABLE_TYPE_TO_HAND_TOTAL[TableType.HARD]))
+    prog_bar.start()
+
+    for table_type in [TableType.HARD]:
+        for count in range(-10, 11):
+            for dealer_upcard in ORDERED_RANKS:
+                dealer_hand = Hand([Card(dealer_upcard)])
+                for player_hand_total in reversed(TABLE_TYPE_TO_HAND_TOTAL[table_type]):
+                    simulate_hands(memo_table, table_type,
+                                    (dealer_hand, player_hand_total), count, 8, HANDS_TO_SIMULATE)
+                    prog_bar.next()
+
+    prog_bar.finish()
+    pprint(memo_table[TableType.HARD])
+    memo_table_to_csv(memo_table)
+
 
 if __name__ == '__main__':
     main()

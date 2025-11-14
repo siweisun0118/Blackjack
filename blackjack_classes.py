@@ -2,7 +2,7 @@
 import random
 import json
 
-from blackjack_enums import MAX_TOTAL, HandType, Ranks, Results, Suits, TEN_RANKS, MIN_BET
+from blackjack_enums import MAX_TOTAL, Actions, HandType, Ranks, Results, Suits, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
@@ -33,13 +33,13 @@ class Hand:
     def __init__(self, cards = None, dealer = False, bet = MIN_BET):
         self.cards = cards if cards else []
         self.hand_type = HandType.HARD
-        self.total = self.get_best_total()
         self.dealer = dealer
         self.can_get_more = True
         self.result = None
         self.bet = bet
         self.split_hand = False
         self.doubled_hand = False
+        self.total = self.get_best_total()
 
     def __str__(self):
         """String representation of a hand."""
@@ -60,11 +60,15 @@ class Hand:
 
         return print_string + '\n'
 
+    def __len__(self):
+        return len(self.cards)
+
     def get_best_total(self):
-        """Get best total score for current hand."""
+        """Get best total score for current hand.
+           Returns best total and updates hand statuses."""
         # Check for blackjack
+        hand = {card.get_card_value() for card in self.cards}
         if len(self.cards) == 2 and not self.split_hand:
-            hand = {card.get_card_value() for card in self.cards}
             if Ranks.ACE in hand and 10 in hand:
                 self.can_get_more = False
                 self.hand_type = HandType.BLACKJACK
@@ -95,6 +99,11 @@ class Hand:
 
         self.hand_type = HandType.HARD
         return total
+
+    def get_best_hard_total(self) -> int:
+        """Get best total without regard for aces, blackjack, or bust."""
+        return sum([card.get_card_value() if isinstance(card.get_card_value(), int)
+                    else 1 for card in self.cards])
 
     def hit(self, card):
         """Player hit on hand."""
@@ -134,11 +143,18 @@ class Hand:
 
     def can_split(self):
         """Check whether current hand can be split."""
-        return len(self.cards) == 2 and self.cards[0] == self.cards[1] and not self.doubled_hand and self.can_get_more
+        return len(self.cards) == 2 and self.cards[0] == self.cards[1] \
+            and not self.doubled_hand and self.can_get_more
+
+    def can_double(self):
+        """Check whether current hand can be doubled."""
+        return len(self.cards) == 2 and not self.doubled_hand and self.can_get_more
 
     def dealer_stand(self):
         """Check if dealer should stand on this hand."""
         assert self.total not in (HandType.HARD, HandType.SOFT)
+
+        self.total = self.get_best_total()
         if self.total == HandType.BLACKJACK or self.total == HandType.BUST or self.total > 17:
             return True
         if self.total == 17 and self.hand_type != HandType.SOFT:
@@ -213,22 +229,36 @@ class Strategies:
 
 class ActionExpectations:
     """Object representing expected values of each action for a given hand."""
-    def __init__(self, hit = None, stand = None, split = None, double = None):
+    def __init__(self, hit = None, stand = None, double = None, split = None):
         self.hit = hit
         self.stand = stand
-        self.split = split
         self.double = double
+        self.split = split
 
     def __str__(self):
-        if self.hit is None or self.stand is None or self.double is None:
+        if self.hit is None or self.stand is None:
             return "No data available"
 
         print_string = 'HIT: ' + str(self.hit) + ', '
         print_string += 'STAND: ' + str(self.stand) + ', '
-        print_string += 'DOUBLE: ' + str(self.double) + ', '
+        print_string += 'DOUBLE: ' + (str(self.double) if self.double else 'N/A') + ', '
         print_string += 'SPLIT: ' + (str(self.split) if self.split else 'N/A')
 
         return print_string
 
     def __repr__(self) -> str:
         return self.__str__()
+
+    def __bool__(self) -> bool:
+        return self.hit is not None and self.stand is not None
+
+    def get_max(self, can_double, can_split):
+        """Get maximum EV action, and the EV for that action."""
+        maximum = (Actions.HIT, self.hit)
+        if self.stand and self.stand > maximum[1]:
+            maximum = (Actions.STAND, self.stand)
+        if self.double and can_double and self.double > maximum[1]:
+            maximum = (Actions.DOUBLE, self.double)
+        if self.split and can_split and self.split > maximum[1]:
+            maximum = (Actions.SPLIT, self.split)
+        return maximum

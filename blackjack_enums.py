@@ -20,6 +20,8 @@ BET_SPREAD_RATIO = 2.5 # Bet spread ratio for counting strategy
 COUNT_RATIO = 1 # Counting intervals before bets become more aggresive
 SHUFFLE_AFTER = 0.92
 
+HANDS_TO_SIMULATE = 10000
+
 class HandType(Enum):
     """Types of hands."""
     HARD = 1
@@ -101,6 +103,8 @@ class Actions(Enum):
 TEN_RANKS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING}
 NEGATIVE_COUNTS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING, Ranks.ACE}
 POSITIVE_COUNTS = {Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX}
+ORDERED_RANKS = [Ranks.ACE, Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX,
+                  Ranks.SEVEN, Ranks.EIGHT, Ranks.NINE, Ranks.TEN]
 
 RANK_TO_STRING = {
     Ranks.ACE: 'A',
@@ -134,12 +138,17 @@ ACTION_TO_STRING = {
     Actions.DOUBLE: 'D'
 }
 
-TABLE_TYPE_TO_HAND = {
-    TableType.HARD: OrderedSet([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
+TABLE_TYPE_TO_HAND_TOTAL = {
+    TableType.HARD: OrderedSet([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
     TableType.SOFT: OrderedSet([12, 13, 14, 15, 16, 17, 18, 19, 20, 21]),
     TableType.SPLIT: OrderedSet(['A', 2, 3, 4, 5, 6, 7, 8, 9, 10])
 }
 
+TABLE_TYPE_TO_HAND_TYPE = {
+    TableType.HARD: HandType.HARD,
+    TableType.SOFT: HandType.SOFT
+}
+
 COUNTS = list(range(-10, 11))
 
-TARGET_DIRECTORY = './out/plots/'
+TARGET_DIRECTORY = './out/'

@@ -7,7 +7,7 @@ from blackjack_enums import STARTING_MONEY, TARGET_DIRECTORY
 
 def make_plot_directory():
     """Make directory to store plots if it doesn't exist."""
-    os.makedirs(TARGET_DIRECTORY, exist_ok=True)
+    os.makedirs(TARGET_DIRECTORY + 'plots', exist_ok=True)
 
 def plot_player_totals(iteration: int, player_name: str, player_strategy: str, totals: list[int]):
     """Plot player totals over time and save to file."""
