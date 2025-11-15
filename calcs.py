@@ -96,31 +96,34 @@ def memo_table_to_csv(memo_table, out_dir=TARGET_DIRECTORY + 'calculated_strateg
         if table_type == TableType.SURRENDER:
             continue
 
-        # Header row
-        data_to_write = [[table_type.name] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])]
+        for count in COUNTS:
+            # Header row
+            data_to_write = [[table_type.name] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])]
 
-        # Data
-        for upcard in memo_table[table_type]:
-            actions_to_do = [upcard.name]
-            for hand_total in memo_table[table_type][upcard][0]:
-                actions_to_do.append(
-                    ACTION_TO_STRING[memo_table[table_type][upcard][0][hand_total]
-                                     .get_max(True, True)[0]])
+             # Data
+            for upcard in memo_table[table_type]:
+                actions_to_do = [upcard.name]
 
-            data_to_write.append(actions_to_do)
+                for hand_total in memo_table[table_type][upcard][count]:
+                    actions_to_do.append(
+                        ACTION_TO_STRING[memo_table[table_type][upcard][count][hand_total]
+                                        .get_max(True, True)[0]])
 
-        # Transpose table so that it's easier to read
-        df = pd.DataFrame(data_to_write)
-        df = df.transpose()
-        data_to_write = df.values.tolist()
+                data_to_write.append(actions_to_do)
 
-        with open(out_dir + '/' + table_type.name + '.csv', 'w', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerows(data_to_write)
+            # Transpose table so that it's easier to read
+            df = pd.DataFrame(data_to_write)
+            df = df.transpose()
+            data_to_write = df.values.tolist()
+
+            with open(out_dir + '/' + str(count) + '_' + table_type.name + '.csv',
+                        'w', encoding='utf-8') as f:
+                writer = csv.writer(f)
+                writer.writerows(data_to_write)
 
 def main():
     """Driver method for building strategy tables."""
-    random.seed(101)
+    random.seed(102)
 
     # Table structure: table type -> dealer upcard -> count -> hand total -> action
     memo_table = {}
