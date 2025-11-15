@@ -212,13 +212,11 @@ class Game:
             case Actions.DOUBLE:
                 player_initial_hand.double(shoe.deal_one())
             case Actions.SPLIT:
-                new_hand = player_initial_hand.split()
-                new_hand.hit(shoe.deal_one())
-                player_initial_hand.hit(shoe.deal_one())
+                player_hands = Hand.split_until_cannot_split(player_hands, shoe)
 
-                if player_initial_hand.cards[0].rank == Ranks.ACE:
-                    assert not new_hand.can_get_more
-                    assert not player_initial_hand.can_get_more
+                for hand in player_hands:
+                    if hand.cards[0].rank == Ranks.ACE:
+                        assert not hand.can_get_more
 
         # Let dealer play as normal
         while not dealer_hand.dealer_stand():
@@ -261,7 +259,7 @@ class Game:
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
                     expected_value = memo_table[table_type][upcard.rank][count][hand_total].get_max(
-                        hand.can_double(), hand.can_split())[1]
+                        hand.can_double(), False)[1]
 
                     # In cases where we are still filling out the HARD table but get a SOFT hand,
                     # just use the HARD hand

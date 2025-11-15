@@ -105,7 +105,7 @@ def memo_table_to_csv(memo_table, out_dir=TARGET_DIRECTORY + 'calculated_strateg
             for hand_total in memo_table[table_type][upcard][0]:
                 actions_to_do.append(
                     ACTION_TO_STRING[memo_table[table_type][upcard][0][hand_total]
-                                     .get_max(True, False)[0]])
+                                     .get_max(True, True)[0]])
 
             data_to_write.append(actions_to_do)
 

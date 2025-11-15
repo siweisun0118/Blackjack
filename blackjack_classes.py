@@ -208,6 +208,23 @@ class Hand:
         assert value <= 10
         return Hand(cards=[Card(VAL_TO_RANK[value]), Card(VAL_TO_RANK[value])])
 
+    @staticmethod
+    def split_until_cannot_split(hands, shoe):
+        """Continue splitting until not allowed to split anymore."""
+        assert len(hands) == 1
+        done_splitting = False
+        while not done_splitting:
+            done_splitting = True
+            for hand in hands:
+                if hand.can_split():
+                    new_hand = hand.split()
+                    new_hand.hit(shoe.deal_one())
+                    hand.hit(shoe.deal_one())
+                    hands.append(new_hand)
+                    done_splitting = False
+
+        return hands
+
 class Shoe:
     """Class representing the entire shoe."""
     def __init__(self, num_decks = 8):
