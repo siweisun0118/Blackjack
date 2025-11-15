@@ -2,7 +2,7 @@
 import random
 import json
 
-from blackjack_enums import MAX_TOTAL, Actions, HandType, Ranks, Results, Suits, TEN_RANKS, MIN_BET
+from blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, Results, Suits, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
@@ -160,6 +160,53 @@ class Hand:
         if self.total == 17 and self.hand_type != HandType.SOFT:
             return True
         return False
+
+    @staticmethod
+    def generate_simulated_hard_hand(value: int):
+        """Generate hand that has the specific soft value. Requires 4 <= Value <= 21."""
+        assert value <= 21
+        assert value >= 4
+
+        simulated_hand = Hand()
+        if value % 2:
+            value -= 3
+            simulated_hand.hit(Card(Ranks.THREE))
+        while value:
+            value -= 2
+            simulated_hand.hit(Card(Ranks.TWO))
+
+        assert not value
+        return simulated_hand
+
+    @staticmethod
+    def generate_simulated_soft_hand(value: int):
+        """Generate hand that has the specific hard value. Requires 12 <= Value <= 21."""
+        assert value <= 21
+        assert value >= 12
+
+        if value == 12:
+            return Hand(cards=[Card(Ranks.ACE), Card(Ranks.ACE)])
+
+        value -= 11
+        simulated_hand = Hand(cards=[Card(Ranks.ACE)])
+        if value % 2:
+            value -= 3
+            simulated_hand.hit(Card(Ranks.THREE))
+        while value:
+            value -= 2
+            simulated_hand.hit(Card(Ranks.TWO))
+
+        assert not value
+        return simulated_hand
+
+    @staticmethod
+    def generate_simulated_split_hand(value: int | str):
+        """Generate hand that has the specific hard value. Requires A <= Value <= 10."""
+        if isinstance(value, str):
+            assert value == 'A'
+            return Hand(cards=[Card(Ranks.ACE), Card(Ranks.ACE)])
+        assert value <= 10
+        return Hand(cards=[Card(VAL_TO_RANK[value]), Card(VAL_TO_RANK[value])])
 
 class Shoe:
     """Class representing the entire shoe."""

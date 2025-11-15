@@ -1,7 +1,7 @@
 """Module for primary Game class."""
 
 from blackjack_classes import Hand, Shoe, Card
-from blackjack_enums import CARDS_IN_DECK, DEALER_HAND_COUNT, \
+from blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
     INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, \
         TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, StrategyType, TableType
 from player import Player
@@ -183,25 +183,42 @@ class Game:
                             player.hands.append(new_hand)
 
     @staticmethod
-    def play_hands_static(initial_action: Actions, shoe: Shoe, memo_table,
-                          upcard: Card, count: int, player_hand_total: int,
+    def play_hands_static(initial_action: Actions, initial_table: TableType,
+                          shoe: Shoe, memo_table,
+                          upcard: Card, count: int, player_initial_hand_total: int | str,
                           dealer_hand: Hand) -> float:
         """Play out hands depending on pre-calculated game states."""
         assert upcard is not None
-        assert player_hand_total <= 21
+        if isinstance(player_initial_hand_total, str):
+            assert player_initial_hand_total == 'A'
+        else:
+            assert player_initial_hand_total <= 21
+
+        # Generate initial hand
+        if initial_table ==  TableType.SOFT:
+            player_initial_hand = Hand.generate_simulated_soft_hand(int(player_initial_hand_total))
+        elif initial_table == TableType.HARD:
+            player_initial_hand = Hand.generate_simulated_hard_hand(int(player_initial_hand_total))
+        else:
+            player_initial_hand = Hand.generate_simulated_split_hand(player_initial_hand_total)
 
         # Perform initial action
-        player_additional_cards = Hand()
-        player_hands = [player_additional_cards]
+        player_hands = [player_initial_hand]
         match initial_action:
             case Actions.HIT:
-                player_additional_cards.hit(shoe.deal_one())
+                player_initial_hand.hit(shoe.deal_one())
             case Actions.STAND:
-                player_additional_cards.stand()
+                player_initial_hand.stand()
             case Actions.DOUBLE:
-                player_additional_cards.double(shoe.deal_one())
+                player_initial_hand.double(shoe.deal_one())
             case Actions.SPLIT:
-                raise NotImplementedError
+                new_hand = player_initial_hand.split()
+                new_hand.hit(shoe.deal_one())
+                player_initial_hand.hit(shoe.deal_one())
+
+                if player_initial_hand.cards[0].rank == Ranks.ACE:
+                    assert not new_hand.can_get_more
+                    assert not player_initial_hand.can_get_more
 
         # Let dealer play as normal
         while not dealer_hand.dealer_stand():
@@ -213,25 +230,44 @@ class Game:
         else:
             assert dealer_total in (HandType.BLACKJACK, HandType.BUST)
 
+        # Blackjack
+        if player_initial_hand_total == 21 and initial_table == TableType.SOFT \
+            and initial_action == Actions.STAND:
+            if isinstance(dealer_total, int) or dealer_total != HandType.BLACKJACK:
+                return BLACKJACK_PAYOUT
+
+            # Do not calculate insurance for now
+            return 0.0
+
         # After initial action, for each actionable hand, consult the memo table
         net_wins = 0.0
         for hand in player_hands:
             hand_worth = 1 if not hand.doubled_hand else 2
-            hand_total = hand.get_best_hard_total() + player_hand_total
+            hand_total = hand.get_best_total()
 
             if hand.doubled_hand or initial_action == Actions.DOUBLE:
                 assert not hand.can_get_more
 
-            if hand_total > 21:
+            if hand_total == HandType.BUST:
                 net_wins -= hand_worth
                 hand.can_get_more = False
+
             else:
-                table_type = TableType.HARD
+                if hand.hand_type == HandType.SOFT:
+                    table_type = TableType.SOFT
+                else:
+                    table_type = TableType.HARD
 
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
                     expected_value = memo_table[table_type][upcard.rank][count][hand_total].get_max(
-                        False, False)[1]
+                        hand.can_double(), hand.can_split())[1]
+
+                    # In cases where we are still filling out the HARD table but get a SOFT hand,
+                    # just use the HARD hand
+                    if expected_value is None and table_type == TableType.SOFT:
+                        expected_value = memo_table[TableType.HARD][upcard.rank][count] \
+                            [hand_total].get_max(False, False)[1]
                     assert expected_value is not None, memo_table[table_type][upcard.rank][count]
                     net_wins += expected_value
                     continue

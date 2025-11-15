@@ -20,7 +20,7 @@ BET_SPREAD_RATIO = 2.5 # Bet spread ratio for counting strategy
 COUNT_RATIO = 1 # Counting intervals before bets become more aggresive
 SHUFFLE_AFTER = 0.92
 
-HANDS_TO_SIMULATE = 10000
+HANDS_TO_SIMULATE = 100
 
 class HandType(Enum):
     """Types of hands."""
@@ -103,8 +103,8 @@ class Actions(Enum):
 TEN_RANKS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING}
 NEGATIVE_COUNTS = {Ranks.TEN, Ranks.JACK, Ranks.QUEEN, Ranks.KING, Ranks.ACE}
 POSITIVE_COUNTS = {Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX}
-ORDERED_RANKS = [Ranks.ACE, Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX,
-                  Ranks.SEVEN, Ranks.EIGHT, Ranks.NINE, Ranks.TEN]
+ORDERED_RANKS = [Ranks.TWO, Ranks.THREE, Ranks.FOUR, Ranks.FIVE, Ranks.SIX,
+                  Ranks.SEVEN, Ranks.EIGHT, Ranks.NINE, Ranks.TEN, Ranks.ACE]
 
 RANK_TO_STRING = {
     Ranks.ACE: 'A',
@@ -120,6 +120,18 @@ RANK_TO_STRING = {
     Ranks.JACK: 'T',
     Ranks.QUEEN: 'T',
     Ranks.KING: 'T',
+}
+
+VAL_TO_RANK = {
+    2: Ranks.TWO,
+    3: Ranks.THREE,
+    4: Ranks.FOUR,
+    5: Ranks.FIVE,
+    6: Ranks.SIX,
+    7: Ranks.SEVEN,
+    8: Ranks.EIGHT,
+    9: Ranks.NINE,
+    10: Ranks.TEN
 }
 
 STRING_TO_ACTION = {

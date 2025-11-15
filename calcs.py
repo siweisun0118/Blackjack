@@ -45,10 +45,9 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
     dealer_upcard = dealer_hand.cards[0]
 
     possible_actions = [Actions.HIT, Actions.STAND, Actions.DOUBLE]
-    assert current_hand_total <= 21
-
-    # if current_hand.can_split():
-    #     possible_actions.append(Actions.SPLIT)
+    if table_type == TableType.SPLIT:
+        possible_actions.append(Actions.SPLIT)
+    assert current_hand_total == 'A' or current_hand_total <= 21
 
     if memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total]:
         return
@@ -66,7 +65,7 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
             dealer_hand_copy.get_best_total()
 
             # Calculate expected value and update memo_table
-            expected_value += Game.play_hands_static(action, current_deck, memo_table,
+            expected_value += Game.play_hands_static(action, table_type, current_deck, memo_table,
                                                     dealer_upcard, true_count, current_hand_total,
                                                     dealer_hand_copy)
 
@@ -93,8 +92,14 @@ def build_base_memo_table(memo_table: dict, table_type: TableType):
 def memo_table_to_csv(memo_table, out_dir=TARGET_DIRECTORY + 'calculated_strategies'):
     """Convert memo table to csv file."""
     os.makedirs(out_dir, exist_ok=True)
-    for table_type in [TableType.HARD]:
-        data_to_write = [['Hand'] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])] # Header row
+    for table_type in TableType:
+        if table_type == TableType.SURRENDER:
+            continue
+
+        # Header row
+        data_to_write = [[table_type.name] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])]
+
+        # Data
         for upcard in memo_table[table_type]:
             actions_to_do = [upcard.name]
             for hand_total in memo_table[table_type][upcard][0]:
@@ -127,10 +132,15 @@ def main():
 
         build_base_memo_table(memo_table, table_type)
 
-    prog_bar = ChargingBar('Processing', max=len(range(-10, 11)) * len(ORDERED_RANKS) * len(TABLE_TYPE_TO_HAND_TOTAL[TableType.HARD]))
+    prog_bar = ChargingBar('Processing', max=len(range(-10, 11)) * len(ORDERED_RANKS) *
+                           sum(len(table_type[1]) for table_type in
+                               TABLE_TYPE_TO_HAND_TOTAL.items()))
     prog_bar.start()
 
-    for table_type in [TableType.HARD]:
+    for table_type in TableType:
+        if table_type == TableType.SURRENDER:
+            continue
+
         for count in range(-10, 11):
             for dealer_upcard in ORDERED_RANKS:
                 dealer_hand = Hand([Card(dealer_upcard)])
@@ -140,7 +150,7 @@ def main():
                     prog_bar.next()
 
     prog_bar.finish()
-    pprint(memo_table[TableType.HARD])
+    pprint(memo_table)
     memo_table_to_csv(memo_table)
 
 
