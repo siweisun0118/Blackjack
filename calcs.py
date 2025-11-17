@@ -4,6 +4,8 @@ import csv
 import os
 from pprint import pprint
 import random
+import sys
+import time
 from typing import Tuple
 
 import pandas as pd
@@ -135,9 +137,11 @@ def main():
 
         build_base_memo_table(memo_table, table_type)
 
-    prog_bar = ChargingBar('Processing', max=len(range(-10, 11)) * len(ORDERED_RANKS) *
-                           sum(len(table_type[1]) for table_type in
-                               TABLE_TYPE_TO_HAND_TOTAL.items()))
+    total = len(range(-10, 11)) * len(ORDERED_RANKS) * sum(len(table_type[1]) for table_type in
+                               TABLE_TYPE_TO_HAND_TOTAL.items())
+    current = 0
+
+    prog_bar = ChargingBar('Processing', max=total)
     prog_bar.start()
 
     for table_type in TableType:
@@ -148,9 +152,16 @@ def main():
             for dealer_upcard in ORDERED_RANKS:
                 dealer_hand = Hand([Card(dealer_upcard)])
                 for player_hand_total in reversed(TABLE_TYPE_TO_HAND_TOTAL[table_type]):
+                    start_time = time.time()
+
                     simulate_hands(memo_table, table_type,
                                     (dealer_hand, player_hand_total), count, 8, HANDS_TO_SIMULATE)
+
                     prog_bar.next()
+                    current += 1
+                    end_time = time.time()
+                    print(' Est. Time Remaining:', int(end_time - start_time) * (total - current),
+                        'seconds\r', end='', file=sys.stderr)
 
     prog_bar.finish()
     pprint(memo_table)

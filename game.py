@@ -228,7 +228,7 @@ class Game:
         else:
             assert dealer_total in (HandType.BLACKJACK, HandType.BUST)
 
-        # Blackjack
+        # Player Blackjack
         if player_initial_hand_total == 21 and initial_table == TableType.SOFT \
             and initial_action == Actions.STAND:
             if isinstance(dealer_total, int) or dealer_total != HandType.BLACKJACK:
@@ -236,6 +236,10 @@ class Game:
 
             # Do not calculate insurance for now
             return 0.0
+
+        # Dealer Blackjack
+        if dealer_total == HandType.BLACKJACK:
+            return -1 # Will not let players double or split on dealer blackjack
 
         # After initial action, for each actionable hand, consult the memo table
         net_wins = 0.0
@@ -248,7 +252,7 @@ class Game:
 
             if hand_total == HandType.BUST:
                 net_wins -= hand_worth
-                hand.can_get_more = False
+                assert not hand.can_get_more
 
             else:
                 if hand.hand_type == HandType.SOFT:
@@ -273,10 +277,6 @@ class Game:
                 # Otherwise, see if we beat the dealer
                 if dealer_total == HandType.BUST:
                     net_wins += hand_worth
-                # Assume that player does not have a blackjack,
-                # so dealer blackjack always wins
-                elif dealer_total == HandType.BLACKJACK:
-                    net_wins -= 1 # Will not let players double on dealer blackjack
                 else:
                     assert isinstance(hand_total, int) and isinstance(dealer_total, int)
                     assert hand_total <= 21 and dealer_total <= 21
