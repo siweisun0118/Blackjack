@@ -74,6 +74,8 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
 
         results.append(expected_value / num_hands)
 
+        print('\rCompleted:', true_count, table_type.name, current_hand_total, action.name, end='')
+
     memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total] = \
         ActionExpectations(results[0], results[1], results[2],
                            results[3] if len(results) == 4 else None)
