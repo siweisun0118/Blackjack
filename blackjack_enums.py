@@ -20,7 +20,7 @@ BET_SPREAD_RATIO = 2.5 # Bet spread ratio for counting strategy
 COUNT_RATIO = 1 # Counting intervals before bets become more aggresive
 SHUFFLE_AFTER = 0.92
 
-HANDS_TO_SIMULATE = 10000
+HANDS_TO_SIMULATE = 10
 
 class HandType(Enum):
     """Types of hands."""

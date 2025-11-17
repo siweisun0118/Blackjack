@@ -270,7 +270,7 @@ class Game:
                     if expected_value is None and table_type == TableType.SOFT:
                         expected_value = memo_table[TableType.HARD][upcard.rank][count] \
                             [hand_total].get_max(False, False)[1]
-                    assert expected_value is not None, memo_table[table_type][upcard.rank][count]
+                    assert expected_value is not None, str(player_initial_hand) + str(hand)
                     net_wins += expected_value
                     continue
 
