@@ -2,7 +2,7 @@
 
 from blackjack_classes import Hand, Shoe, Card
 from blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, \
+    INSURANCE_COST, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, \
         TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, StrategyType, TableType
 from player import Player
 from visualize import plot_player_totals
@@ -247,6 +247,10 @@ class Game:
             hand_worth = 1 if not hand.doubled_hand else 2
             hand_total = hand.get_best_total()
 
+            # Dirty 21
+            if hand_total == MAX_TOTAL and initial_table == TableType.SOFT:
+                hand.can_get_more = False
+
             if hand.doubled_hand or initial_action == Actions.DOUBLE:
                 assert not hand.can_get_more
 
@@ -262,14 +266,15 @@ class Game:
 
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
+                    can_double = initial_action == Actions.SPLIT
                     expected_value = memo_table[table_type][upcard.rank][count][hand_total].get_max(
-                        hand.can_double(), False)[1]
+                        can_double, False)[1]
 
                     # In cases where we are still filling out the HARD table but get a SOFT hand,
                     # just use the HARD hand
                     if expected_value is None and table_type == TableType.SOFT:
                         expected_value = memo_table[TableType.HARD][upcard.rank][count] \
-                            [hand_total].get_max(False, False)[1]
+                            [hand_total].get_max(can_double, False)[1]
                     assert expected_value is not None, str(player_initial_hand) + str(hand)
                     net_wins += expected_value
                     continue

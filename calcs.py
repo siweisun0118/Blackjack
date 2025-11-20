@@ -10,13 +10,13 @@ import time
 from typing import Tuple
 
 import pandas as pd
-from progress.bar import ChargingBar
+# from progress.bar import ChargingBar
 
 from blackjack_classes import ActionExpectations, Card, Shoe, Hand
 from blackjack_enums import ACTION_TO_STRING, \
     COUNTS, HANDS_TO_SIMULATE, \
     NEGATIVE_COUNTS, ORDERED_RANKS, POSITIVE_COUNTS, \
-    TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, TableType
+    TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, HandType, TableType
 from game import Game
 
 
@@ -46,6 +46,7 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
     """Simulate hands from the current state."""
     dealer_hand, current_hand_total = state
     dealer_upcard = dealer_hand.cards[0]
+    assert len(dealer_hand.cards) == 1
 
     possible_actions = [Actions.HIT, Actions.STAND, Actions.DOUBLE]
     if table_type == TableType.SPLIT:
@@ -56,7 +57,9 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
         return
 
     results = []
+    completed_actions = []
     for action in possible_actions:
+        num_blackjacks = 0
         expected_value = 0.0
         for _ in range(num_hands):
             # Regenerate hands and deck
@@ -65,23 +68,30 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
 
             dealer_hand_copy = copy.deepcopy(dealer_hand)
             dealer_hand_copy.cards.append(current_deck.deal_one())
-            dealer_hand_copy.get_best_total()
+            dealer_total = dealer_hand_copy.get_best_total()
+
+            # Nothing you can do when dealer has blackjack
+            if dealer_total == HandType.BLACKJACK:
+                num_blackjacks += 1
+                continue
 
             # Calculate expected value and update memo_table
             expected_value += Game.play_hands_static(action, table_type, current_deck, memo_table,
                                                     dealer_upcard, true_count, current_hand_total,
                                                     dealer_hand_copy)
 
-        results.append(expected_value / num_hands)
+        results.append(expected_value / (num_hands - num_blackjacks))
+        completed_actions.append(action)
 
-        print('\rCompleted:', true_count, table_type.name, current_hand_total, action.name, end='')
+        print('Completed:', true_count, table_type.name, dealer_upcard.rank.name,
+              current_hand_total, completed_actions)
 
     memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total] = \
         ActionExpectations(results[0], results[1], results[2],
                            results[3] if len(results) == 4 else None)
 
 def build_base_memo_table(memo_table: dict, table_type: TableType):
-    """Build strategy tables and make sure 21 always stands."""
+    """Build base strategy tables."""
     assert table_type not in memo_table
 
     memo_table[table_type] = {}
@@ -108,9 +118,9 @@ def memo_table_to_csv(memo_table, count, out_dir=TARGET_DIRECTORY + 'calculated_
         for upcard in memo_table[table_type]:
             actions_to_do = [upcard.name]
             for hand_total in memo_table[table_type][upcard][count]:
-                actions_to_do.append(
-                    ACTION_TO_STRING[memo_table[table_type][upcard][count][hand_total]
-                                    .get_max(True, True)[0]])
+                result = memo_table[table_type][upcard][count][hand_total].get_max(True, True)
+                action = ACTION_TO_STRING[result[0]]
+                actions_to_do.append(action + ':' + str(round(result[1], 3)))
 
             data_to_write.append(actions_to_do)
 
@@ -136,7 +146,7 @@ def simulate_per_count(memo_table, count):
 
 def main():
     """Driver method for building strategy tables."""
-    random.seed(102)
+    random.seed()
 
     # Table structure: table type -> dealer upcard -> count -> hand total -> action
     memo_table = {}
@@ -152,8 +162,8 @@ def main():
     #                            TABLE_TYPE_TO_HAND_TOTAL.items())
     # current = 0
 
-    prog_bar = ChargingBar('Processing', max=len(range(-10, 11)))
-    prog_bar.start()
+    # prog_bar = ChargingBar('Processing', max=len(range(-10, 11)))
+    # prog_bar.start()
 
     processes = []
     for count in range(-10, 11):
@@ -166,9 +176,10 @@ def main():
 
     for process in processes:
         process.join()
-        prog_bar.next()
+        # prog_bar.next()
 
-    prog_bar.finish()
+    print()
+    # prog_bar.finish()
     # pprint(memo_table)
 
 
