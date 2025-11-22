@@ -267,13 +267,13 @@ class Game:
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
                     can_double = initial_action == Actions.SPLIT
-                    expected_value = memo_table[table_type][upcard.rank][count][hand_total].get_max(
+                    expected_value = memo_table[count][upcard.rank][table_type][hand_total].get_max(
                         can_double, False)[1]
 
                     # In cases where we are still filling out the HARD table but get a SOFT hand,
                     # just use the HARD hand
                     if expected_value is None and table_type == TableType.SOFT:
-                        expected_value = memo_table[TableType.HARD][upcard.rank][count] \
+                        expected_value = memo_table[count][upcard.rank][TableType.HARD] \
                             [hand_total].get_max(can_double, False)[1]
                     assert expected_value is not None, str(player_initial_hand) + str(hand)
                     net_wins += expected_value
