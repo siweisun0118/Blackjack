@@ -1,3 +1,4 @@
 matplotlib
-progress
+ordered_set
 pandas
+pprint

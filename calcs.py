@@ -1,28 +1,27 @@
 """Perform simulations to calculate correct actions for each hand."""
 import copy
 import csv
+from multiprocessing import Process, Queue, cpu_count
 import os
 from pprint import pprint
 import random
-import sys
 import time
 from typing import Tuple
 
 import pandas as pd
-from progress.bar import ChargingBar
 
 from blackjack_classes import ActionExpectations, Card, Shoe, Hand
-from blackjack_enums import ACTION_TO_STRING, \
+from blackjack_enums import ACTION_TO_STRING, CALCULATIONS_DIRECTORY, \
     COUNTS, HANDS_TO_SIMULATE, \
-    NEGATIVE_COUNTS, ORDERED_RANKS, POSITIVE_COUNTS, \
-    TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, TableType
+    NEGATIVE_COUNTS, NUM_DECKS, ORDERED_RANKS, POSITIVE_COUNTS, \
+    TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, HandType, TableType
+from dummy_email import send_email
 from game import Game
 
 
 def build_deck_with_count_and_hand(true_count=0, num_decks=8):
     """Build a deck based on the count."""
     shoe = Shoe(num_decks=num_decks)
-    shoe.shuffle()
 
     rounded_count = round(true_count * num_decks)
     for i in range(len(shoe.shoe) - 1, -1, -1):
@@ -45,17 +44,19 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
     """Simulate hands from the current state."""
     dealer_hand, current_hand_total = state
     dealer_upcard = dealer_hand.cards[0]
+    assert len(dealer_hand.cards) == 1
 
     possible_actions = [Actions.HIT, Actions.STAND, Actions.DOUBLE]
     if table_type == TableType.SPLIT:
         possible_actions.append(Actions.SPLIT)
     assert current_hand_total == 'A' or current_hand_total <= 21
 
-    if memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total]:
+    if memo_table[true_count][dealer_upcard.rank][table_type][current_hand_total]:
         return
 
     results = []
     for action in possible_actions:
+        num_blackjacks = 0
         expected_value = 0.0
         for _ in range(num_hands):
             # Regenerate hands and deck
@@ -64,109 +65,139 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
 
             dealer_hand_copy = copy.deepcopy(dealer_hand)
             dealer_hand_copy.cards.append(current_deck.deal_one())
-            dealer_hand_copy.get_best_total()
+            dealer_total = dealer_hand_copy.get_best_total()
+
+            # Nothing you can do when dealer has blackjack
+            if dealer_total == HandType.BLACKJACK:
+                num_blackjacks += 1
+                continue
 
             # Calculate expected value and update memo_table
             expected_value += Game.play_hands_static(action, table_type, current_deck, memo_table,
                                                     dealer_upcard, true_count, current_hand_total,
                                                     dealer_hand_copy)
 
-        results.append(expected_value / num_hands)
+        results.append(expected_value / max(num_hands - num_blackjacks, 1))
 
-    memo_table[table_type][dealer_upcard.rank][true_count][current_hand_total] = \
+    memo_table[true_count][dealer_upcard.rank][table_type][current_hand_total] = \
         ActionExpectations(results[0], results[1], results[2],
                            results[3] if len(results) == 4 else None)
 
-def build_base_memo_table(memo_table: dict, table_type: TableType):
-    """Build strategy tables and make sure 21 always stands."""
-    assert table_type not in memo_table
+def build_base_memo_table(memo_table: dict, count: int):
+    """Build base strategy tables."""
+    assert count not in memo_table
 
-    memo_table[table_type] = {}
+    memo_table[count] = {}
     for upcard in ORDERED_RANKS:
-        memo_table[table_type][upcard] = {}
+        memo_table[count][upcard] = {}
 
-        for count in COUNTS:
-            memo_table[table_type][upcard][count] = {}
+        for table_type in TableType:
+            if table_type == TableType.SURRENDER:
+                continue
+
+            memo_table[count][upcard][table_type] = {}
 
             for hand in TABLE_TYPE_TO_HAND_TOTAL[table_type]:
-                memo_table[table_type][upcard][count][hand] = ActionExpectations()
+                memo_table[count][upcard][table_type][hand] = ActionExpectations()
 
-def memo_table_to_csv(memo_table, out_dir=TARGET_DIRECTORY + 'calculated_strategies'):
+def memo_table_to_csv(memo_table, count, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Convert memo table to csv file."""
     os.makedirs(out_dir, exist_ok=True)
     for table_type in TableType:
         if table_type == TableType.SURRENDER:
             continue
 
-        for count in COUNTS:
-            # Header row
-            data_to_write = [[table_type.name] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])]
+        # Header row
+        data_to_write = [[table_type.name] + list(TABLE_TYPE_TO_HAND_TOTAL[table_type])]
 
-             # Data
-            for upcard in memo_table[table_type]:
-                actions_to_do = [upcard.name]
+        # Data
+        for upcard in memo_table[count]:
+            actions_to_do = [upcard.name]
+            for hand_total in memo_table[count][upcard][table_type]:
+                result = memo_table[count][upcard][table_type][hand_total].get_max(True, True)
+                action = ACTION_TO_STRING[result[0]]
+                actions_to_do.append(action + ':' + str(round(result[1], 3)))
 
-                for hand_total in memo_table[table_type][upcard][count]:
-                    actions_to_do.append(
-                        ACTION_TO_STRING[memo_table[table_type][upcard][count][hand_total]
-                                        .get_max(True, True)[0]])
+            data_to_write.append(actions_to_do)
 
-                data_to_write.append(actions_to_do)
+        # Transpose table so that it's easier to read
+        df = pd.DataFrame(data_to_write)
+        df = df.transpose()
+        data_to_write = df.values.tolist()
 
-            # Transpose table so that it's easier to read
-            df = pd.DataFrame(data_to_write)
-            df = df.transpose()
-            data_to_write = df.values.tolist()
+        with open(out_dir + str(count) + '_' + table_type.name +
+                    '.csv', 'w', encoding='utf-8') as f:
+            writer = csv.writer(f)
+            writer.writerows(data_to_write)
 
-            with open(out_dir + '/' + str(count) + '_' + table_type.name + '.csv',
-                        'w', encoding='utf-8') as f:
-                writer = csv.writer(f)
-                writer.writerows(data_to_write)
+def simulate_per_count(return_queue: Queue, memo_table, count):
+    """Simulate hands for each count."""
+    completed_iterations = 0
+    total_iterations = len(ORDERED_RANKS) * sum(len(TABLE_TYPE_TO_HAND_TOTAL[table_type])
+                            for table_type in TABLE_TYPE_TO_HAND_TOTAL)
+
+    for table_type in (TableType.HARD, TableType.SOFT, TableType.SPLIT):
+        for dealer_upcard in ORDERED_RANKS:
+            dealer_hand = Hand([Card(dealer_upcard)])
+            for player_hand_total in reversed(TABLE_TYPE_TO_HAND_TOTAL[table_type]):
+                simulate_hands(memo_table, table_type,
+                                (dealer_hand, player_hand_total), count,
+                                NUM_DECKS, HANDS_TO_SIMULATE)
+
+                completed_iterations += 1
+                print('Completed:', count, table_type.name, dealer_upcard.name,
+                      str(completed_iterations) + '/' + str(total_iterations),
+                      'Finished')
+
+    memo_table_to_csv(memo_table, count)
+    return_queue.put((count, memo_table))
 
 def main():
     """Driver method for building strategy tables."""
-    random.seed(102)
+    random.seed(101)
 
-    # Table structure: table type -> dealer upcard -> count -> hand total -> action
+    # Table structure: count -> table type -> dealer upcard -> hand total -> action
     memo_table = {}
 
     # Build base tables
-    for table_type in TableType:
-        if table_type == TableType.SURRENDER:
-            continue
+    for count in COUNTS:
+        build_base_memo_table(memo_table, count)
 
-        build_base_memo_table(memo_table, table_type)
+    return_queue = Queue(maxsize=len(COUNTS))
+    max_cores = cpu_count()
+    processes_count = 0
+    processes = []
+    for count in range(-10, 11):
+        p = Process(target=simulate_per_count, args=(return_queue, memo_table, count))
+        processes.append(p)
+        p.start()
+        processes_count += 1
 
-    total = len(range(-10, 11)) * len(ORDERED_RANKS) * sum(len(table_type[1]) for table_type in
-                               TABLE_TYPE_TO_HAND_TOTAL.items())
-    current = 0
+        if processes_count== max_cores:
+            # Process will not end if there's something in the queue, so we have to
+            # grab the result of each process before we continue
+            for _ in range(processes_count):
+                result = return_queue.get()
+                count = result[0]
+                memo_table[count] = result[1][count]
 
-    prog_bar = ChargingBar('Processing', max=total)
-    prog_bar.start()
+            processes_count = 0
 
-    for table_type in TableType:
-        if table_type == TableType.SURRENDER:
-            continue
+    for _ in range(processes_count):
+        result = return_queue.get()
+        count = result[0]
+        memo_table[count] = result[1][count]
 
-        for count in range(-10, 11):
-            for dealer_upcard in ORDERED_RANKS:
-                dealer_hand = Hand([Card(dealer_upcard)])
-                for player_hand_total in reversed(TABLE_TYPE_TO_HAND_TOTAL[table_type]):
-                    start_time = time.time()
+    for process in processes:
+        process.join()
 
-                    simulate_hands(memo_table, table_type,
-                                    (dealer_hand, player_hand_total), count, 8, HANDS_TO_SIMULATE)
-
-                    prog_bar.next()
-                    current += 1
-                    end_time = time.time()
-                    print(' Est. Time Remaining:', int(end_time - start_time) * (total - current),
-                        'seconds\r', end='', file=sys.stderr)
-
-    prog_bar.finish()
-    pprint(memo_table)
-    memo_table_to_csv(memo_table)
+    with open(TARGET_DIRECTORY + CALCULATIONS_DIRECTORY +
+              'calculations.txt', 'w', encoding='utf-8') as f:
+        pprint(memo_table, stream=f)
 
 
 if __name__ == '__main__':
+    start_time = time.time()
     main()
+    print('Time Taken:', int(time.time() - start_time), 'seconds')
+    send_email()
