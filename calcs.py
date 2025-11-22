@@ -1,7 +1,7 @@
 """Perform simulations to calculate correct actions for each hand."""
 import copy
 import csv
-from multiprocessing import Process, Queue
+from multiprocessing import Process, Queue, cpu_count
 import os
 from pprint import pprint
 import random
@@ -15,13 +15,13 @@ from blackjack_enums import ACTION_TO_STRING, CALCULATIONS_DIRECTORY, \
     COUNTS, HANDS_TO_SIMULATE, \
     NEGATIVE_COUNTS, NUM_DECKS, ORDERED_RANKS, POSITIVE_COUNTS, \
     TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, HandType, TableType
+from dummy_email import send_email
 from game import Game
 
 
 def build_deck_with_count_and_hand(true_count=0, num_decks=8):
     """Build a deck based on the count."""
     shoe = Shoe(num_decks=num_decks)
-    shoe.shuffle()
 
     rounded_count = round(true_count * num_decks)
     for i in range(len(shoe.shoe) - 1, -1, -1):
@@ -164,15 +164,26 @@ def main():
         build_base_memo_table(memo_table, count)
 
     return_queue = Queue(maxsize=len(COUNTS))
+    max_cores = cpu_count()
+    processes_count = 0
     processes = []
     for count in range(-10, 11):
         p = Process(target=simulate_per_count, args=(return_queue, memo_table, count))
         processes.append(p)
         p.start()
+        processes_count += 1
 
-    # Process will not end if there's something in the queue, so we have to
-    # grab each instance like this
-    for _ in processes:
+        if processes_count== max_cores:
+            # Process will not end if there's something in the queue, so we have to
+            # grab the result of each process before we continue
+            for _ in range(processes_count):
+                result = return_queue.get()
+                count = result[0]
+                memo_table[count] = result[1][count]
+
+            processes_count = 0
+
+    for _ in range(processes_count):
         result = return_queue.get()
         count = result[0]
         memo_table[count] = result[1][count]
@@ -180,9 +191,6 @@ def main():
     for process in processes:
         process.join()
 
-    return_queue.put_nowait(None)
-
-    print()
     with open(TARGET_DIRECTORY + CALCULATIONS_DIRECTORY +
               'calculations.txt', 'w', encoding='utf-8') as f:
         pprint(memo_table, stream=f)
@@ -192,3 +200,4 @@ if __name__ == '__main__':
     start_time = time.time()
     main()
     print('Time Taken:', int(time.time() - start_time), 'seconds')
+    send_email()
