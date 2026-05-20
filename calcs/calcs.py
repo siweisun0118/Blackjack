@@ -10,13 +10,13 @@ from typing import Tuple
 
 import pandas as pd
 
-from blackjack_classes import ActionExpectations, Card, Shoe, Hand
-from blackjack_enums import ACTION_TO_STRING, CALCULATIONS_DIRECTORY, \
+from shared.blackjack_classes import ActionExpectations, Card, Shoe, Hand
+from shared.blackjack_enums import ACTION_TO_STRING, CALCULATIONS_DIRECTORY, \
     COUNTS, HANDS_TO_SIMULATE, \
     NEGATIVE_COUNTS, NUM_DECKS, ORDERED_RANKS, POSITIVE_COUNTS, \
     TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, HandType, TableType
-from dummy_email import send_email
-from game import Game
+from shared.game import Game
+from calcs.email_results import send_email
 
 
 def build_deck_with_count_and_hand(true_count=0, num_decks=8):
@@ -42,7 +42,7 @@ def build_deck_with_count_and_hand(true_count=0, num_decks=8):
     return shoe
 
 def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], true_count: int,
-                   num_decks=8, num_hands=10000) -> None:
+                   num_decks=8, num_hands=HANDS_TO_SIMULATE) -> None:
     """Simulate hands from the current state."""
     dealer_hand, current_hand_total = state
     dealer_upcard = dealer_hand.cards[0]
@@ -58,9 +58,9 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
 
     results = []
     for action in possible_actions:
-        num_blackjacks = 0
+        num_iterations = 0
         expected_value = 0.0
-        for _ in range(num_hands):
+        while num_iterations < num_hands:
             # Regenerate hands and deck
             current_deck = build_deck_with_count_and_hand(true_count, num_decks)
 
@@ -70,7 +70,6 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
 
             # Nothing you can do when dealer has blackjack
             if dealer_total == HandType.BLACKJACK:
-                num_blackjacks += 1
                 continue
 
             # Calculate expected value and update memo_table
@@ -78,7 +77,9 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
                                                     dealer_upcard, true_count, current_hand_total,
                                                     dealer_hand_copy)
 
-        results.append(expected_value / max(num_hands - num_blackjacks, 1))
+            num_iterations += 1
+
+        results.append(expected_value / num_hands)
 
     memo_table[true_count][dealer_upcard.rank][table_type][current_hand_total] = \
         ActionExpectations(results[0], results[1], results[2],

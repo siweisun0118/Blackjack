@@ -1,6 +1,7 @@
-REQUIRES PYTHON VERSION 3.10 OR GREATER
+REQUIRES PYTHON VERSION 3.11 OR GREATER
 
 Only run main.py, do not independently run another other python modules in the repo.
+Usage: python main.py CALCS or python main.py SIMULATE
 
 For Blackjack, these rules are currently assumed:
 1. Doubling after split is allowed

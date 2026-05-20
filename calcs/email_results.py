@@ -2,7 +2,8 @@
 from email.message import EmailMessage
 import smtplib
 
-from blackjack_enums import CALCULATIONS_DIRECTORY, HANDS_TO_SIMULATE, NUM_DECKS, TARGET_DIRECTORY
+from shared.blackjack_enums import CALCULATIONS_DIRECTORY, HANDS_TO_SIMULATE, \
+    NUM_DECKS, TARGET_DIRECTORY
 
 def send_email(time_taken=0):
     '''Send email indicating that calculations are done.'''
@@ -17,7 +18,7 @@ def send_email(time_taken=0):
     # Message body
     body = 'Calculations completed with the following parameters:\n'
     body += 'Number of decks: ' + str(NUM_DECKS) + '\n'
-    body += 'Number of simulated hands ' + str(HANDS_TO_SIMULATE) + '\n'
+    body += 'Number of simulated hands: ' + str(HANDS_TO_SIMULATE) + '\n'
     body += 'Dealer hits soft 17\n'
     body += 'Dealer peaks for Blackjack\n'
     body += 'Blackjack pays 3:2\n'

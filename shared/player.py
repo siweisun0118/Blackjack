@@ -1,8 +1,8 @@
 """Module for blackjack player class."""
-from apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_low_strategy, \
+from shared.apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_low_strategy, \
     no_bust_strategy, random_strategy, zach_strategy
-from blackjack_classes import Card, Hand
-from blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, COUNT_RATIO, INSURANCE_COST, \
+from shared.blackjack_classes import Card, Hand
+from shared.blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, COUNT_RATIO, INSURANCE_COST, \
     INSURANCE_LIMIT, RANK_TO_STRING, STARTING_MONEY, Actions, PlayerStatus, Results, StrategyType, \
     MIN_BET
 

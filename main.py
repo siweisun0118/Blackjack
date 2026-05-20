@@ -1,41 +1,20 @@
-"""Driver method for blackjack."""
-import random
-from progress.bar import ChargingBar
+"""Driver module for Blackjack functionality."""
 
-from player import Player
-from blackjack_enums import GAMES, NUM_DECKS, StrategyType
-from game import Game
+from sys import argv
+
+from calcs.calcs import main as calcs_main
+from simulate.run import main as simulate_main
 
 
-def main():
-    """Main method for simulating blackjack."""
-    prog_bar = ChargingBar('Processing', max=GAMES)
-    prog_bar.start()
-
-    results = {}
-    for i in range(GAMES):
-        random.seed()
-        player_list = [Player('Basic', StrategyType.BASIC, 2)]
-        # player_list.append(Player('No Bust', StrategyType.NO_BUST, 2))
-        # player_list.append(Player('Martingale', StrategyType.MARTINGALE, 2))
-        # player_list.append(Player('Zach', StrategyType.ZACH, 2))
-        # player_list.append(Player('No Bust Low', StrategyType.NO_BUST_LOW, 2))
-        # player_list.append(Player('Random', StrategyType.RANDOM, 2))
-        player_list.append(Player('Basic Counting', StrategyType.BASIC_COUNTING, 1))
-        game = Game(players=player_list, iteration=i+1, num_decks=NUM_DECKS)
-        game_results = game.game_loop()
-        game.visualize_player_totals()
-        prog_bar.next()
-
-        for key, value in game_results.items():
-            if key in results:
-                results[key].append(value)
-            else:
-                results[key] = [value]
-
-    prog_bar.finish()
-    for key, value in results.items():
-        print('Player', key, 'made', sum(value), 'after', GAMES, 'games.')
+def main(args):
+    """Runs either calcs or simulations."""
+    if len(args) != 2 or args[1] not in {'CALCS', 'SIMULATE'}:
+        print('Usage: python main.py CALCS or python main.py SIMULATE')
+        return
+    if args[1] == 'CALCS':
+        calcs_main()
+    else:
+        simulate_main()
 
 if __name__ == '__main__':
-    main()
+    main(argv)

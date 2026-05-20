@@ -1,11 +1,12 @@
 """Module for primary Game class."""
 
-from blackjack_classes import Hand, Shoe, Card
-from blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, \
-        TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, StrategyType, TableType
-from player import Player
-from visualize import plot_player_totals
+from shared.blackjack_classes import Hand, Shoe, Card
+from shared.blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
+    INSURANCE_COST, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, \
+        STARTING_MONEY, TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, \
+            StrategyType, TableType
+from shared.player import Player
+from shared.visualize import plot_player_totals
 
 
 class Game:
@@ -177,6 +178,7 @@ class Game:
                         case Actions.DOUBLE:
                             hand.double(self.get_next_card())
                         case Actions.SPLIT:
+                            # TODO: ALLOW MULTIPLE SPLITS
                             new_hand = hand.split()
                             hand.hit(self.get_next_card())
                             new_hand.hit(self.get_next_card())
@@ -201,6 +203,8 @@ class Game:
             player_initial_hand = Hand.generate_simulated_hard_hand(int(player_initial_hand_total))
         else:
             player_initial_hand = Hand.generate_simulated_split_hand(player_initial_hand_total)
+
+        # assert len(player_initial_hand) == 2, player_initial_hand
 
         # Perform initial action
         player_hands = [player_initial_hand]

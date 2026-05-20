@@ -2,9 +2,9 @@
 import random
 import json
 
-from blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, \
+from shared.blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, \
     Results, Suits, TEN_RANKS, MIN_BET
-from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
+from shared.strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
 class Card:
@@ -211,7 +211,8 @@ class Hand:
 
     @staticmethod
     def split_until_cannot_split(hands, shoe):
-        """Continue splitting until not allowed to split anymore."""
+        """Continue splitting until not allowed to split anymore.
+           Will also hit on the generated hands."""
         assert len(hands) == 1
         done_splitting = False
         while not done_splitting:

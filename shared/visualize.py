@@ -2,7 +2,7 @@
 import os
 import matplotlib.pyplot as plt
 
-from blackjack_enums import STARTING_MONEY, TARGET_DIRECTORY
+from shared.blackjack_enums import STARTING_MONEY, TARGET_DIRECTORY
 
 
 def make_plot_directory():

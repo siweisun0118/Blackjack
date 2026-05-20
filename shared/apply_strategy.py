@@ -1,8 +1,8 @@
 """Module that applies blackjack strategy logic."""
 import random
 
-from blackjack_classes import Hand, Strategies
-from blackjack_enums import RANK_TO_STRING, STRING_TO_ACTION, Actions, HandType
+from shared.blackjack_classes import Hand, Strategies
+from shared.blackjack_enums import RANK_TO_STRING, STRING_TO_ACTION, Actions, HandType
 
 
 # Instantiate strategies class
