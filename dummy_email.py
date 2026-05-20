@@ -1,25 +1,36 @@
-"""Send email from sniuswie address."""
+'''Send email from sniuswie address.'''
 from email.message import EmailMessage
 import smtplib
 
-from blackjack_enums import CALCULATIONS_DIRECTORY, TARGET_DIRECTORY
+from blackjack_enums import CALCULATIONS_DIRECTORY, HANDS_TO_SIMULATE, NUM_DECKS, TARGET_DIRECTORY
 
 def send_email():
-    """Send email indicating that calculations are done."""
+    '''Send email indicating that calculations are done.'''
     # Email configuration
-    smtp_server = "smtp.gmail.com"  # e.g., "smtp.gmail.com"
+    smtp_server = 'smtp.gmail.com'  # e.g., 'smtp.gmail.com'
     port = 587  # or 465 for SSL
-    sender_email = "sniuswie@gmail.com"
-    sender_password = "hdem slrr atxt ljmf"
-    receiver_email = "siweisun@umich.edu"
-    subject = "Blackjack calculations complete"
-    body = "Calculations completed with the following parameters:"
+    sender_email = 'sniuswie@gmail.com'
+    sender_password = 'hdem slrr atxt ljmf'
+    receiver_email = 'siweisun@umich.edu'
+    subject = 'Blackjack Calculations Complete'
+
+    # Message body
+    body = 'Calculations completed with the following parameters:'
+    body += 'Number of decks: ' + str(NUM_DECKS) + '\n'
+    body += 'Number of simulated hands ' + str(HANDS_TO_SIMULATE) + '\n'
+    body += 'Dealer hits soft 17\n'
+    body += 'Dealer peaks for Blackjack\n'
+    body += 'Blackjack pays 3:2\n'
+    body += 'Player does not bet spread\n'
+    body += 'Double after split is allowed\n'
+    body += 'Split aces as many times as possible\n'
+    body += 'Only one card after ace\n'
 
     # Create the email message
     message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = sender_email
-    message["To"] = receiver_email
+    message['Subject'] = subject
+    message['From'] = sender_email
+    message['To'] = receiver_email
     message.set_content(body)
 
     basic_strategy = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'calculations.txt'
@@ -42,9 +53,9 @@ def send_email():
             server.starttls()  # Use TLS for encryption (if using port 587)
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, receiver_email, message.as_string())
-        print("Email sent successfully!")
+        print('Email sent successfully!')
     except smtplib.SMTPResponseException as e:
-        print(f"Error sending email: {e}")
+        print(f'Error sending email: {e}')
 
 if __name__ == '__main__':
     send_email()

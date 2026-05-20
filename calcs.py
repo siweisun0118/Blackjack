@@ -148,7 +148,7 @@ def simulate_per_count(return_queue: Queue, memo_table, count):
                 completed_iterations += 1
                 print('Completed:', count, table_type.name, dealer_upcard.name,
                       str(completed_iterations) + '/' + str(total_iterations),
-                      'Finished')
+                      'Basic Strategy')
 
     memo_table_to_csv(memo_table, count)
     return_queue.put((count, memo_table))
@@ -206,7 +206,7 @@ def simulate_dealer_per_count(return_queue: Queue, count):
                 bust_table[dealer_upcard_rank] += 1
 
         bust_table[dealer_upcard_rank] /= HANDS_TO_SIMULATE
-        print('Completed:', count, dealer_upcard_rank.name, 'Bust', 'Finished')
+        print('Completed:', count, dealer_upcard_rank.name, 'Bust')
 
     return_queue.put((count, bust_table))
 
@@ -246,18 +246,21 @@ def simulate_dealer_hands():
               'dealer_bust.txt', 'w', encoding='utf-8') as f:
         pprint(bust_odds, stream=f)
 
-def main():
+def main(basic_strategy=True, dealer_bust=True):
     """Driver method for building strategy tables."""
-    random.seed(101)
+    random.seed()
 
     # Table 1: basic strategy tables
-    basic_strategy_table = {}
-    build_memo_table(basic_strategy_table)
+    if basic_strategy:
+        basic_strategy_table = {}
+        build_memo_table(basic_strategy_table)
 
-    print('Completed basic strategy calculations, moving onto dealer bust odds.')
+    if basic_strategy and dealer_bust:
+        print('Completed basic strategy calculations, moving onto dealer bust odds.')
 
     # Table 2: dealer bust odds
-    simulate_dealer_hands()
+    if dealer_bust:
+        simulate_dealer_hands()
 
 if __name__ == '__main__':
     start_time = time.time()
