@@ -7,21 +7,31 @@ MAX_TOTAL = 21
 MIN_BET = 15
 MAX_BET = 1000
 DEALER_HAND_COUNT = 1
-NUM_DECKS = 8
 DEALER_STAND = 17
 CARDS_IN_DECK = 52
 INSURANCE_LIMIT = 3 # Count before insurance should be taken
-BLACKJACK_PAYOUT = 1.5
 INSURANCE_COST = 0.5 # Percentage of bet required to take insurance
 STARTING_MONEY = 2000
 ROUNDS = 10
 GAMES = 100
 BET_SPREAD_RATIO = 2.5 # Bet spread ratio for counting strategy
 COUNT_RATIO = 1 # Counting intervals before bets become more aggresive
-SHUFFLE_AFTER = 0.92
-# MAX_SPLIT = 4
+
 
 HANDS_TO_SIMULATE = 100
+
+# region Blackjack rules
+ONE_CARD_AFTER_ACE_SPLIT = True
+RESPLIT_ACES = True
+MAX_SPLIT = 4
+SHUFFLE_AFTER = 0.92
+BLACKJACK_PAYOUT = 1.5
+DOUBLE_AFTER_SPLIT = True
+HIT_SOFT_17 = True
+NUM_DECKS = 8
+CHARLIE = 100 # Number of cards at which player auto-wins
+# endregion
+
 
 class HandType(Enum):
     """Types of hands."""
