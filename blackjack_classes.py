@@ -15,7 +15,7 @@ class Card:
 
     def __eq__(self, other):
         """Check card rank equality."""
-        return self.rank == other.rank
+        return self.rank == other.rank # or (self.rank in TEN_RANKS and other.rank in TEN_RANKS)
 
     def __str__(self):
         """String representation of a card for printing."""

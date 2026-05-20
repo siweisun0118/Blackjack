@@ -265,6 +265,7 @@ def main(basic_strategy=True, dealer_bust=True):
 if __name__ == '__main__':
     start_time = time.time()
     main()
-    print('Time Taken:', int(time.time() - start_time), 'seconds')
+    time_taken = int(time.time() - start_time)
+    print('Time Taken:', time_taken, 'seconds')
     print('Hands simulated per iteration:', HANDS_TO_SIMULATE)
-    send_email()
+    send_email(time_taken)

@@ -4,7 +4,7 @@ import smtplib
 
 from blackjack_enums import CALCULATIONS_DIRECTORY, HANDS_TO_SIMULATE, NUM_DECKS, TARGET_DIRECTORY
 
-def send_email():
+def send_email(time_taken=0):
     '''Send email indicating that calculations are done.'''
     # Email configuration
     smtp_server = 'smtp.gmail.com'  # e.g., 'smtp.gmail.com'
@@ -15,7 +15,7 @@ def send_email():
     subject = 'Blackjack Calculations Complete'
 
     # Message body
-    body = 'Calculations completed with the following parameters:'
+    body = 'Calculations completed with the following parameters:\n'
     body += 'Number of decks: ' + str(NUM_DECKS) + '\n'
     body += 'Number of simulated hands ' + str(HANDS_TO_SIMULATE) + '\n'
     body += 'Dealer hits soft 17\n'
@@ -25,6 +25,7 @@ def send_email():
     body += 'Double after split is allowed\n'
     body += 'Split aces as many times as possible\n'
     body += 'Only one card after ace\n'
+    body += 'Total time taken: ' + str(time_taken) + ' seconds.\n'
 
     # Create the email message
     message = EmailMessage()
