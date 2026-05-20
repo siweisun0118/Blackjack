@@ -21,21 +21,26 @@ class _FakeSMTP:
         return False
 
     def starttls(self):
+        """Record that TLS was started."""
         self.started_tls = True
 
     def login(self, user, password):
+        """Record the login user."""
         self.logged_in = user
 
     def sendmail(self, sender, receiver, message):
+        """Record an outgoing message."""
         self.sent.append((sender, receiver, message))
 
 
 def _patch_smtp(monkeypatch):
+    """Replace smtplib.SMTP with the recording fake and reset its instances."""
     _FakeSMTP.instances = []
     monkeypatch.setattr(email_results.smtplib, 'SMTP', _FakeSMTP)
 
 
 def test_send_email_uses_given_body(monkeypatch):
+    """send_email logs in, starts TLS, and sends the provided body."""
     _patch_smtp(monkeypatch)
     email_results.send_email(body='HELLO BODY', attachments=[])
     assert len(_FakeSMTP.instances) == 1
@@ -46,6 +51,7 @@ def test_send_email_uses_given_body(monkeypatch):
 
 
 def test_send_email_default_body_from_config(monkeypatch):
+    """With no body, send_email builds one from config (time, no CHARLIE)."""
     _patch_smtp(monkeypatch)
     email_results.send_email(body=None, time_taken=99)
     message = _FakeSMTP.instances[0].sent[0][2]
@@ -54,6 +60,7 @@ def test_send_email_default_body_from_config(monkeypatch):
 
 
 def test_send_email_attaches_file(monkeypatch, tmp_path):
+    """An attachment's basename appears in the sent MIME message."""
     _patch_smtp(monkeypatch)
     attach = tmp_path / 'run.zip'
     attach.write_bytes(b'PK\x03\x04 fake zip bytes')
@@ -64,6 +71,7 @@ def test_send_email_attaches_file(monkeypatch, tmp_path):
 
 
 def test_send_email_missing_attachment_does_not_crash(monkeypatch, capsys):
+    """A missing attachment is reported but the email is still sent."""
     _patch_smtp(monkeypatch)
     email_results.send_email(body='b', attachments=['/no/such/file.zip'])
     out = capsys.readouterr().out
@@ -73,6 +81,7 @@ def test_send_email_missing_attachment_does_not_crash(monkeypatch, capsys):
 
 
 def test_send_email_survives_smtp_failure(monkeypatch, capsys):
+    """An SMTP failure is swallowed and reported, never propagated."""
     def boom(*_a, **_k):
         raise OSError('connection refused')
     monkeypatch.setattr(email_results.smtplib, 'SMTP', boom)

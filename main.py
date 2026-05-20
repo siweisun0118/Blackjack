@@ -21,8 +21,9 @@ def main(args):
         return
 
     # Configure rules/factors via the terminal UI BEFORE importing heavy modules.
+    # Only the options relevant to the chosen workflow are prompted.
     from shared.config import run_config
-    choices = run_config()
+    choices = run_config(mode=args[1])
 
     if args[1] == 'CALCS':
         from calcs.calcs import main as calcs_main

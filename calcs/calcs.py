@@ -26,6 +26,10 @@ from calcs.output import COMPLETED_CALCULATIONS_DIR, save_run, zip_run
 
 # The basic-strategy tables simulated per count (one progress tick each).
 SIM_TABLES = (TableType.HARD, TableType.SOFT, TableType.SPLIT)
+# Number of independent pre-built decks kept per count. Several decks per count
+# stop an unlucky count-adjustment (e.g. one that strips most aces) from biasing
+# every hand simulated at that count.
+DECKS_PER_COUNT = 4
 
 
 def _mp_context():
@@ -38,18 +42,17 @@ def _mp_context():
         return multiprocessing.get_context()
 
 
-def build_deck_with_count_and_hand(true_count=0, num_decks=8):
-    """Build a deck based on the count."""
-    shoe = Shoe(num_decks=num_decks)
-    shoe.shuffle()
+def adjust_shoe_to_count(shoe: Shoe, true_count: float, num_decks: int) -> None:
+    """Remove cards from ``shoe`` in place so its composition matches ``true_count``.
 
+    A positive count means low cards have been removed (deck rich in high cards);
+    a negative count means high cards have been removed.
+    """
     rounded_count = round(true_count * num_decks)
     for i in range(len(shoe.shoe) - 1, -1, -1):
-        current_card = shoe.shoe[i]
-
         if rounded_count == 0:
             break
-
+        current_card = shoe.shoe[i]
         if rounded_count > 0 and current_card.rank in POSITIVE_COUNTS:
             del shoe.shoe[i]
             rounded_count -= 1
@@ -57,12 +60,49 @@ def build_deck_with_count_and_hand(true_count=0, num_decks=8):
             del shoe.shoe[i]
             rounded_count += 1
 
+
+def build_count_decks(num_decks=NUM_DECKS, copies=DECKS_PER_COUNT) -> dict:
+    """Pre-build, once, the decks used for every count in COUNTS.
+
+    Returns ``{count: [shoe, ...]}`` with ``copies`` shoes per count, each built
+    from ``num_decks`` decks, adjusted to that count and shuffled. Building these
+    up front avoids reconstructing and re-shuffling a full shoe for every single
+    simulated hand (the previous approach).
+    """
+    count_decks = {}
+    for count in COUNTS:
+        decks = []
+        for _ in range(copies):
+            shoe = Shoe(num_decks=num_decks)
+            adjust_shoe_to_count(shoe, count, num_decks)
+            shoe.shuffle()
+            decks.append(shoe)
+        count_decks[count] = decks
+    return count_decks
+
+
+def draw_deck(decks: list) -> Shoe:
+    """Return a fresh, shuffled copy of one of the pre-built count decks.
+
+    Uses a SHALLOW copy of the card list rather than a deep copy. Card objects
+    are never mutated during a simulation (only the shoe's list is consumed via
+    pop / reordered by shuffle), so the immutable Card objects can safely be
+    shared between the pre-built deck and every drawn copy. The copy gets its own
+    list -- so dealing/shuffling never touches the source deck -- and is
+    re-shuffled so repeated draws of the same pre-built deck still produce
+    independent deal orders. This is ~20x faster than a deep copy.
+    """
+    source = random.choice(decks)
+    shoe = Shoe.__new__(Shoe)
+    shoe.num_decks = source.num_decks
+    shoe.shoe = source.shoe[:]   # copy the list of references, not the Cards
     shoe.shuffle()
     return shoe
 
+
 def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], true_count: int,
-                   num_decks=8, num_hands=HANDS_TO_SIMULATE) -> None:
-    """Simulate hands from the current state."""
+                   decks_for_count: list, num_hands=HANDS_TO_SIMULATE) -> None:
+    """Simulate hands from the current state using the pre-built count decks."""
     dealer_hand, current_hand_total = state
     dealer_upcard = dealer_hand.cards[0]
     assert len(dealer_hand.cards) == 1
@@ -80,8 +120,8 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
         num_iterations = 0
         expected_value = 0.0
         while num_iterations < num_hands:
-            # Regenerate hands and deck
-            current_deck = build_deck_with_count_and_hand(true_count, num_decks)
+            # Take a fresh copy of one of the pre-built decks for this count.
+            current_deck = draw_deck(decks_for_count)
 
             dealer_hand_copy = copy.deepcopy(dealer_hand)
             dealer_hand_copy.cards.append(current_deck.deal_one())
@@ -151,7 +191,7 @@ def memo_table_to_csv(memo_table, count, out_dir=TARGET_DIRECTORY + CALCULATIONS
             writer = csv.writer(f)
             writer.writerows(data_to_write)
 
-def simulate_per_count(progress_queue, memo_table, count,
+def simulate_per_count(progress_queue, memo_table, count, decks_for_count,
                        out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Simulate every basic-strategy table for a single count.
 
@@ -164,7 +204,7 @@ def simulate_per_count(progress_queue, memo_table, count,
             for player_hand_total in reversed(TABLE_TYPE_TO_HAND_TOTAL[table_type]):
                 simulate_hands(memo_table, table_type,
                                 (dealer_hand, player_hand_total), count,
-                                NUM_DECKS, HANDS_TO_SIMULATE)
+                                decks_for_count, HANDS_TO_SIMULATE)
 
         # One progress tick per completed table.
         progress_queue.put(('tick', count))
@@ -172,7 +212,7 @@ def simulate_per_count(progress_queue, memo_table, count,
     memo_table_to_csv(memo_table, count, out_dir)
     progress_queue.put(('result', count, memo_table))
 
-def build_memo_table(memo_table, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
+def build_memo_table(memo_table, count_decks, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Create and completely fill out memo table. Spawns child processes for performance.
 
     Concurrency is capped at the CPU count; a single progress bar advances one
@@ -193,7 +233,7 @@ def build_memo_table(memo_table, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTO
 
     def launch(count):
         proc = ctx.Process(target=simulate_per_count,
-                           args=(queue, memo_table, count, out_dir))
+                           args=(queue, memo_table, count, count_decks[count], out_dir))
         proc.start()
         processes.append(proc)
 
@@ -232,7 +272,7 @@ def build_memo_table(memo_table, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTO
     with open(os.path.join(out_dir, 'calculations.txt'), 'w', encoding='utf-8') as f:
         pprint(memo_table, stream=f)
 
-def simulate_dealer_per_count(progress_queue, count):
+def simulate_dealer_per_count(progress_queue, count, decks_for_count):
     """Simulate dealer bust probability based on the count.
 
     Sends a single ('result', count, bust_table) message when the count is done.
@@ -241,7 +281,7 @@ def simulate_dealer_per_count(progress_queue, count):
     for dealer_upcard_rank in ORDERED_RANKS:
         bust_table[dealer_upcard_rank] = 0
         for _ in range(HANDS_TO_SIMULATE):
-            shoe = build_deck_with_count_and_hand(count)
+            shoe = draw_deck(decks_for_count)
             dealer_total = Game.dealer_hand_static(shoe, Hand([Card(dealer_upcard_rank)]))
 
             if isinstance(dealer_total, HandType) and dealer_total == HandType.BUST:
@@ -251,7 +291,7 @@ def simulate_dealer_per_count(progress_queue, count):
 
     progress_queue.put(('result', count, bust_table))
 
-def simulate_dealer_hands(out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
+def simulate_dealer_hands(count_decks, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Simulate dealer hands and count the number of dealer busts.
 
     A separate progress bar advances once per count as each worker completes.
@@ -268,7 +308,7 @@ def simulate_dealer_hands(out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
 
     def launch(count):
         proc = ctx.Process(target=simulate_dealer_per_count,
-                           args=(queue, count))
+                           args=(queue, count, count_decks[count]))
         proc.start()
         processes.append(proc)
 
@@ -337,16 +377,20 @@ def main(choices=None, basic_strategy=True, dealer_bust=True):
     run_dir = resolve_run_dir(choices)
     out_dir = run_dir + os.sep
 
+    # Pre-build the count-adjusted decks once and reuse them for every hand.
+    print('Building decks for each count...')
+    count_decks = build_count_decks()
+
     # Table 1: basic strategy tables
     if basic_strategy:
         basic_strategy_table = {}
-        build_memo_table(basic_strategy_table, out_dir)
+        build_memo_table(basic_strategy_table, count_decks, out_dir)
         # Verbose settings file + JSON of every situation and its action outcomes.
         save_run(run_dir, choices, basic_strategy_table)
 
     # Table 2: dealer bust odds
     if dealer_bust:
-        simulate_dealer_hands(out_dir)
+        simulate_dealer_hands(count_decks, out_dir)
 
     time_taken = int(time.time() - start_time)
     print('Time Taken:', time_taken, 'seconds')
@@ -355,6 +399,11 @@ def main(choices=None, basic_strategy=True, dealer_bust=True):
     # Archive the run and email a zipped copy as confirmation.
     zip_path = zip_run(run_dir)
     send_email(body=build_email_body(choices, time_taken), attachments=[zip_path])
+
+    # The zip was only needed to email the results; remove it afterwards so it
+    # does not clutter the repository (the run directory itself is kept).
+    if os.path.exists(zip_path):
+        os.remove(zip_path)
 
 if __name__ == '__main__':
     main()
