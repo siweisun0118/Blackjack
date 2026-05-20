@@ -22,6 +22,7 @@ from game import Game
 def build_deck_with_count_and_hand(true_count=0, num_decks=8):
     """Build a deck based on the count."""
     shoe = Shoe(num_decks=num_decks)
+    shoe.shuffle()
 
     rounded_count = round(true_count * num_decks)
     for i in range(len(shoe.shoe) - 1, -1, -1):
@@ -37,6 +38,7 @@ def build_deck_with_count_and_hand(true_count=0, num_decks=8):
             del shoe.shoe[i]
             rounded_count += 1
 
+    shoe.shuffle()
     return shoe
 
 def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], true_count: int,
@@ -61,7 +63,6 @@ def simulate_hands(memo_table, table_type: TableType, state: Tuple[Hand, int], t
         for _ in range(num_hands):
             # Regenerate hands and deck
             current_deck = build_deck_with_count_and_hand(true_count, num_decks)
-            current_deck.shuffle()
 
             dealer_hand_copy = copy.deepcopy(dealer_hand)
             dealer_hand_copy.cards.append(current_deck.deal_one())
@@ -133,8 +134,8 @@ def memo_table_to_csv(memo_table, count, out_dir=TARGET_DIRECTORY + CALCULATIONS
 def simulate_per_count(return_queue: Queue, memo_table, count):
     """Simulate hands for each count."""
     completed_iterations = 0
-    total_iterations = len(ORDERED_RANKS) * sum(len(TABLE_TYPE_TO_HAND_TOTAL[table_type])
-                            for table_type in TABLE_TYPE_TO_HAND_TOTAL)
+    total_iterations = len(ORDERED_RANKS) * sum(len(ranks)
+                            for _, ranks in TABLE_TYPE_TO_HAND_TOTAL.items())
 
     for table_type in (TableType.HARD, TableType.SOFT, TableType.SPLIT):
         for dealer_upcard in ORDERED_RANKS:
@@ -152,13 +153,9 @@ def simulate_per_count(return_queue: Queue, memo_table, count):
     memo_table_to_csv(memo_table, count)
     return_queue.put((count, memo_table))
 
-def main():
-    """Driver method for building strategy tables."""
-    random.seed(101)
-
+def build_memo_table(memo_table):
+    """Create and completely fill out memo table. Spawns child processes for performance."""
     # Table structure: count -> table type -> dealer upcard -> hand total -> action
-    memo_table = {}
-
     # Build base tables
     for count in COUNTS:
         build_base_memo_table(memo_table, count)
@@ -167,13 +164,13 @@ def main():
     max_cores = cpu_count()
     processes_count = 0
     processes = []
-    for count in range(-10, 11):
+    for count in COUNTS:
         p = Process(target=simulate_per_count, args=(return_queue, memo_table, count))
         processes.append(p)
         p.start()
         processes_count += 1
 
-        if processes_count== max_cores:
+        if processes_count == max_cores:
             # Process will not end if there's something in the queue, so we have to
             # grab the result of each process before we continue
             for _ in range(processes_count):
@@ -191,13 +188,80 @@ def main():
     for process in processes:
         process.join()
 
+    # Save memo table
     with open(TARGET_DIRECTORY + CALCULATIONS_DIRECTORY +
               'calculations.txt', 'w', encoding='utf-8') as f:
         pprint(memo_table, stream=f)
 
+def simulate_dealer_per_count(return_queue: Queue, count):
+    """Simulate dealer bust probability based on the count."""
+    bust_table = {}
+    for dealer_upcard_rank in ORDERED_RANKS:
+        bust_table[dealer_upcard_rank] = 0
+        for _ in range(HANDS_TO_SIMULATE):
+            shoe = build_deck_with_count_and_hand(count)
+            dealer_total = Game.dealer_hand_static(shoe, Hand([Card(dealer_upcard_rank)]))
+
+            if isinstance(dealer_total, HandType) and dealer_total == HandType.BUST:
+                bust_table[dealer_upcard_rank] += 1
+
+        bust_table[dealer_upcard_rank] /= HANDS_TO_SIMULATE
+        print('Completed:', count, dealer_upcard_rank.name, 'Bust', 'Finished')
+
+    return_queue.put((count, bust_table))
+
+def simulate_dealer_hands():
+    """Simulate dealer hands and count the number of dealer busts."""
+    bust_odds = {}
+
+    return_queue = Queue(maxsize=len(COUNTS))
+    max_cores = cpu_count()
+    processes_count = 0
+    processes = []
+    for count in COUNTS:
+        p = Process(target=simulate_dealer_per_count, args=(return_queue, count))
+        processes.append(p)
+        p.start()
+        processes_count += 1
+
+        if processes_count == max_cores:
+            # Process will not end if there's something in the queue, so we have to
+            # grab the result of each process before we continue
+            for _ in range(processes_count):
+                result = return_queue.get()
+                count = result[0]
+                bust_odds[count] = result[1]
+
+            processes_count = 0
+
+    for _ in range(processes_count):
+        result = return_queue.get()
+        count = result[0]
+        bust_odds[count] = result[1]
+
+    for process in processes:
+        process.join()
+
+    with open(TARGET_DIRECTORY + CALCULATIONS_DIRECTORY +
+              'dealer_bust.txt', 'w', encoding='utf-8') as f:
+        pprint(bust_odds, stream=f)
+
+def main():
+    """Driver method for building strategy tables."""
+    random.seed(101)
+
+    # Table 1: basic strategy tables
+    basic_strategy_table = {}
+    build_memo_table(basic_strategy_table)
+
+    print('Completed basic strategy calculations, moving onto dealer bust odds.')
+
+    # Table 2: dealer bust odds
+    simulate_dealer_hands()
 
 if __name__ == '__main__':
     start_time = time.time()
     main()
     print('Time Taken:', int(time.time() - start_time), 'seconds')
+    print('Hands simulated per iteration:', HANDS_TO_SIMULATE)
     send_email()

@@ -50,10 +50,10 @@ class Game:
                 self.count += 1
         return next_card
 
-    def shuffle_shoe(self):
-        """Shuffle the shoe and reset the count."""
+    def rebuild_and_shuffle_shoe(self):
+        """Rebuild and shuffle the shoe, and reset the count."""
         self.count = 0
-        self.shoe.shuffle()
+        self.shoe.build_and_shuffle()
 
     def game_loop(self) -> dict:
         """Main blackjack gameplay loop."""
@@ -68,7 +68,7 @@ class Game:
 
             if len(self.shoe) <= ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks)\
                 or len(self.shoe) <= 6 * self.get_total_hands():
-                self.shuffle_shoe()
+                self.rebuild_and_shuffle_shoe()
 
             # Update count and print status
             self.rounds_played += 1
@@ -218,11 +218,7 @@ class Game:
                     if hand.cards[0].rank == Ranks.ACE:
                         assert not hand.can_get_more
 
-        # Let dealer play as normal
-        while not dealer_hand.dealer_stand():
-            dealer_hand.hit(shoe.deal_one())
-
-        dealer_total = dealer_hand.get_best_total()
+        dealer_total = Game.dealer_hand_static(shoe, dealer_hand)
         if isinstance(dealer_total, int):
             assert dealer_total >= 17, dealer_hand
         else:
@@ -298,6 +294,14 @@ class Game:
 
             # print(net_wins, initial_action, player_hand_total, hand_total, dealer_total)
         return net_wins
+
+    @staticmethod
+    def dealer_hand_static(shoe: Shoe, dealer_hand: Hand) -> int | HandType:
+        """Play dealer hand based on current gamestate."""
+        # Let dealer play as normal
+        while not dealer_hand.dealer_stand():
+            dealer_hand.hit(shoe.deal_one())
+        return dealer_hand.total
 
     def determine_winners(self):
         """Determine winners and payouts after hand is played."""

@@ -12,8 +12,8 @@ def send_email():
     sender_email = "sniuswie@gmail.com"
     sender_password = "hdem slrr atxt ljmf"
     receiver_email = "siweisun@umich.edu"
-    subject = "Python Email Test"
-    body = "This is a test email sent from Python."
+    subject = "Blackjack calculations complete"
+    body = "Calculations completed with the following parameters:"
 
     # Create the email message
     message = EmailMessage()
@@ -22,11 +22,19 @@ def send_email():
     message["To"] = receiver_email
     message.set_content(body)
 
-    filename = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'calculations.txt'
-    with open(filename, 'rb') as fp:
+    basic_strategy = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'calculations.txt'
+    with open(basic_strategy, 'rb') as fp:
         file_data = fp.read()
         maintype, _, subtype = ('application/octet-stream').partition('/')
-        message.add_attachment(file_data, maintype=maintype, subtype=subtype, filename=filename)
+        message.add_attachment(file_data, maintype=maintype, subtype=subtype,
+                               filename=basic_strategy)
+
+    dealer_bust = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'dealer_bust.txt'
+    with open(dealer_bust, 'rb') as fp:
+        file_data = fp.read()
+        maintype, _, subtype = ('application/octet-stream').partition('/')
+        message.add_attachment(file_data, maintype=maintype, subtype=subtype,
+                               filename=dealer_bust)
 
     try:
         # Connect to the SMTP server

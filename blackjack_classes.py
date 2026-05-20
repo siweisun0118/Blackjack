@@ -2,7 +2,8 @@
 import random
 import json
 
-from blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, Results, Suits, TEN_RANKS, MIN_BET
+from blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, \
+    Results, Suits, TEN_RANKS, MIN_BET
 from strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
@@ -231,7 +232,7 @@ class Shoe:
         self.num_decks = num_decks
         self.shoe = []
 
-        self.shuffle()
+        self.build_and_shuffle()
 
     def __str__(self):
         string_to_print = "Current Remaining Shoe:\n"
@@ -255,6 +256,10 @@ class Shoe:
                     self.shoe.append(Card(rank, suit))
 
     def shuffle(self):
+        """Shuffle the shoe without rebuilding it."""
+        random.shuffle(self.shoe)
+
+    def build_and_shuffle(self):
         """Reset and reshuffle the current shoe."""
         self.build_deck()
         random.shuffle(self.shoe)
