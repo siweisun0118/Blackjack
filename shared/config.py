@@ -17,6 +17,8 @@ defaults never drift between runs (nothing is written back to the source file).
 Note: the ``CHARLIE`` rule is intentionally NOT exposed here. It is kept around
 in ``blackjack_enums`` as a potential future feature but is not referenced.
 """
+import os
+
 from shared import blackjack_enums
 
 
@@ -166,9 +168,13 @@ CONFIG_ITEMS = [
 ]
 
 
-def _format_item(item: ConfigItem, position: str, module=blackjack_enums) -> str:
+def clear_screen() -> None:
+    """Clear the terminal."""
+    os.system('cls' if os.name == 'nt' else 'clear')
+
+
+def _format_item(item: ConfigItem, position: str, default_idx: int) -> str:
     """Build the menu text for a single configuration item."""
-    default_idx = item.default_index(module)
     lines = [f'[{position}] {item.key} - {item.description}']
     current_label = item.options[default_idx].label
     lines.append(f'    Current: {current_label}')
@@ -178,42 +184,70 @@ def _format_item(item: ConfigItem, position: str, module=blackjack_enums) -> str
     return '\n'.join(lines)
 
 
-def prompt_config(input_fn=input, output_fn=print, module=blackjack_enums) -> dict:
+def _prompt_item(item: ConfigItem, default_idx: int, position: str,
+                 input_fn, output_fn) -> dict:
+    """Prompt for a single item, returning its ``{index, value, label}`` choice.
+
+    Blank input keeps ``default_idx``; invalid input re-prompts.
+    """
+    output_fn(_format_item(item, position, default_idx))
+    chosen_idx = default_idx
+    while True:
+        raw = (input_fn('Select option [Enter to keep current]: ') or '').strip()
+        if raw == '':
+            chosen_idx = default_idx
+            break
+        if raw.isdigit() and 0 <= int(raw) < len(item.options):
+            chosen_idx = int(raw)
+            break
+        output_fn(f'    Invalid choice "{raw}". Enter 0-{len(item.options) - 1} '
+                  'or press Enter.')
+
+    option = item.options[chosen_idx]
+    output_fn(f'    -> {option.label}')
+    return {'index': chosen_idx, 'value': option.value, 'label': option.label}
+
+
+def prompt_config(input_fn=input, output_fn=print, module=blackjack_enums,
+                  clear_fn=clear_screen) -> dict:
     """Interactively prompt for every configuration item.
 
     Returns a dict ``{key: {'index': int, 'value': Any, 'label': str}}``.
-    Blank input keeps the current default for that item.
+    Blank input keeps the current default for that item. The terminal is cleared
+    after each option is answered.
     """
-    output_fn('=' * 60)
-    output_fn('Blackjack configuration')
-    output_fn('Press Enter to keep the current value, or type an option number.')
-    output_fn('=' * 60)
-
     choices = {}
     total = len(CONFIG_ITEMS)
     for position, item in enumerate(CONFIG_ITEMS, start=1):
+        output_fn('=' * 60)
+        output_fn('Blackjack configuration  '
+                  '(press Enter to keep the current value)')
+        output_fn('=' * 60)
         default_idx = item.default_index(module)
-        output_fn(_format_item(item, f'{position}/{total}', module))
-
-        chosen_idx = default_idx
-        while True:
-            raw = input_fn('Select option [Enter to keep current]: ')
-            raw = (raw or '').strip()
-            if raw == '':
-                chosen_idx = default_idx
-                break
-            if raw.isdigit() and 0 <= int(raw) < len(item.options):
-                chosen_idx = int(raw)
-                break
-            output_fn(f'    Invalid choice "{raw}". Enter 0-{len(item.options) - 1} '
-                      'or press Enter.')
-
-        option = item.options[chosen_idx]
-        choices[item.key] = {'index': chosen_idx, 'value': option.value,
-                             'label': option.label}
-        output_fn(f'    -> {option.label}\n')
-
+        choices[item.key] = _prompt_item(item, default_idx, f'{position}/{total}',
+                                          input_fn, output_fn)
+        clear_fn()   # clear the terminal after asking each option
     return choices
+
+
+def _summary_text(choices: dict) -> str:
+    """Numbered summary of the current selections (used at the confirm step)."""
+    lines = ['Please review your configuration selections:', '']
+    for position, item in enumerate(CONFIG_ITEMS, start=1):
+        choice = choices[item.key]
+        lines.append(f'  {position}) {item.description}: {choice["label"]}')
+    return '\n'.join(lines)
+
+
+def _parse_change_numbers(raw: str, total: int) -> list:
+    """Parse a user list like '1, 3 5' into valid 1-based option numbers."""
+    numbers = []
+    for part in (raw or '').replace(',', ' ').split():
+        if part.isdigit():
+            value = int(part)
+            if 1 <= value <= total and value not in numbers:
+                numbers.append(value)
+    return numbers
 
 
 def apply_config(choices: dict, module=blackjack_enums) -> None:
@@ -223,13 +257,36 @@ def apply_config(choices: dict, module=blackjack_enums) -> None:
 
 
 def run_config(input_fn=input, output_fn=print, module=blackjack_enums,
-               apply: bool = True) -> dict:
+               apply: bool = True, clear_fn=clear_screen) -> dict:
     """Run the full configuration flow and (by default) apply the choices.
 
-    Returns the ``choices`` dict so callers can name output directories and
-    build the results email body from the selected configuration.
+    After every option is answered the selections are summarised and the user is
+    asked to confirm. If they decline, they choose which option numbers to change,
+    those options are re-prompted, and the summary/confirm repeats until accepted.
+
+    Returns the ``choices`` dict so callers can name output directories and build
+    the results email body from the selected configuration.
     """
-    choices = prompt_config(input_fn=input_fn, output_fn=output_fn, module=module)
+    choices = prompt_config(input_fn=input_fn, output_fn=output_fn, module=module,
+                            clear_fn=clear_fn)
+
+    total = len(CONFIG_ITEMS)
+    while True:
+        clear_fn()
+        output_fn(_summary_text(choices))
+        output_fn('')
+        answer = (input_fn('Confirm these settings? [Y/n]: ') or '').strip().lower()
+        if answer in ('', 'y', 'yes'):
+            break
+
+        raw = input_fn('Enter the numbers of the options to change (e.g. 1,3,5): ')
+        for number in _parse_change_numbers(raw, total):
+            item = CONFIG_ITEMS[number - 1]
+            current_idx = choices[item.key]['index']
+            clear_fn()
+            choices[item.key] = _prompt_item(item, current_idx, f'{number}/{total}',
+                                             input_fn, output_fn)
+
     if apply:
         apply_config(choices, module=module)
     output_fn('Configuration applied.\n')

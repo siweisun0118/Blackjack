@@ -11,6 +11,7 @@ import time
 from typing import Tuple
 
 import pandas as pd
+from progress.bar import ChargingBar
 
 from shared.blackjack_classes import ActionExpectations, Card, Shoe, Hand
 from shared.blackjack_enums import ACTION_TO_STRING, CALCULATIONS_DIRECTORY, \
@@ -21,6 +22,10 @@ from shared.config import build_email_body, run_directory_name
 from shared.game import Game
 from calcs.email_results import send_email
 from calcs.output import COMPLETED_CALCULATIONS_DIR, save_run, zip_run
+
+
+# The basic-strategy tables simulated per count (one progress tick each).
+SIM_TABLES = (TableType.HARD, TableType.SOFT, TableType.SPLIT)
 
 
 def _mp_context():
@@ -146,14 +151,14 @@ def memo_table_to_csv(memo_table, count, out_dir=TARGET_DIRECTORY + CALCULATIONS
             writer = csv.writer(f)
             writer.writerows(data_to_write)
 
-def simulate_per_count(return_queue, memo_table, count,
+def simulate_per_count(progress_queue, memo_table, count,
                        out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
-    """Simulate hands for each count."""
-    completed_iterations = 0
-    total_iterations = len(ORDERED_RANKS) * sum(len(ranks)
-                            for _, ranks in TABLE_TYPE_TO_HAND_TOTAL.items())
+    """Simulate every basic-strategy table for a single count.
 
-    for table_type in (TableType.HARD, TableType.SOFT, TableType.SPLIT):
+    Sends a ('tick', count) message whenever a table (HARD/SOFT/SPLIT) is
+    finished and a ('result', count, memo_table) message at the end.
+    """
+    for table_type in SIM_TABLES:
         for dealer_upcard in ORDERED_RANKS:
             dealer_hand = Hand([Card(dealer_upcard)])
             for player_hand_total in reversed(TABLE_TYPE_TO_HAND_TOTAL[table_type]):
@@ -161,48 +166,64 @@ def simulate_per_count(return_queue, memo_table, count,
                                 (dealer_hand, player_hand_total), count,
                                 NUM_DECKS, HANDS_TO_SIMULATE)
 
-                completed_iterations += 1
-                print('Completed:', count, table_type.name, dealer_upcard.name,
-                      str(completed_iterations) + '/' + str(total_iterations),
-                      'Basic Strategy')
+        # One progress tick per completed table.
+        progress_queue.put(('tick', count))
 
     memo_table_to_csv(memo_table, count, out_dir)
-    return_queue.put((count, memo_table))
+    progress_queue.put(('result', count, memo_table))
 
 def build_memo_table(memo_table, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
-    """Create and completely fill out memo table. Spawns child processes for performance."""
+    """Create and completely fill out memo table. Spawns child processes for performance.
+
+    Concurrency is capped at the CPU count; a single progress bar advances one
+    step each time a worker finishes a table.
+    """
     # Table structure: count -> table type -> dealer upcard -> hand total -> action
     # Build base tables
     for count in COUNTS:
         build_base_memo_table(memo_table, count)
 
     ctx = _mp_context()
-    return_queue = ctx.Queue(maxsize=len(COUNTS))
-    max_cores = multiprocessing.cpu_count()
-    processes_count = 0
+    queue = ctx.Queue()
+    max_cores = max(1, multiprocessing.cpu_count())
     processes = []
-    for count in COUNTS:
-        p = ctx.Process(target=simulate_per_count,
-                        args=(return_queue, memo_table, count, out_dir))
-        processes.append(p)
-        p.start()
-        processes_count += 1
 
-        if processes_count == max_cores:
-            # Process will not end if there's something in the queue, so we have to
-            # grab the result of each process before we continue
-            for _ in range(processes_count):
-                result = return_queue.get()
-                count = result[0]
-                memo_table[count] = result[1][count]
+    counts = list(COUNTS)
+    next_idx = 0
 
-            processes_count = 0
+    def launch(count):
+        proc = ctx.Process(target=simulate_per_count,
+                           args=(queue, memo_table, count, out_dir))
+        proc.start()
+        processes.append(proc)
 
-    for _ in range(processes_count):
-        result = return_queue.get()
-        count = result[0]
-        memo_table[count] = result[1][count]
+    bar = ChargingBar('Basic strategy', max=len(counts) * len(SIM_TABLES))
+    bar.start()
 
+    # Launch an initial batch up to the core count.
+    active = 0
+    while next_idx < len(counts) and active < max_cores:
+        launch(counts[next_idx])
+        next_idx += 1
+        active += 1
+
+    results = 0
+    while results < len(counts):
+        message = queue.get()
+        if message[0] == 'tick':
+            bar.next()
+        else:  # ('result', count, child_memo_table)
+            _, count, child_memo = message
+            memo_table[count] = child_memo[count]
+            results += 1
+            active -= 1
+            # Backfill a new worker as each one finishes.
+            if next_idx < len(counts):
+                launch(counts[next_idx])
+                next_idx += 1
+                active += 1
+
+    bar.finish()
     for process in processes:
         process.join()
 
@@ -211,8 +232,11 @@ def build_memo_table(memo_table, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTO
     with open(os.path.join(out_dir, 'calculations.txt'), 'w', encoding='utf-8') as f:
         pprint(memo_table, stream=f)
 
-def simulate_dealer_per_count(return_queue, count):
-    """Simulate dealer bust probability based on the count."""
+def simulate_dealer_per_count(progress_queue, count):
+    """Simulate dealer bust probability based on the count.
+
+    Sends a single ('result', count, bust_table) message when the count is done.
+    """
     bust_table = {}
     for dealer_upcard_rank in ORDERED_RANKS:
         bust_table[dealer_upcard_rank] = 0
@@ -224,40 +248,52 @@ def simulate_dealer_per_count(return_queue, count):
                 bust_table[dealer_upcard_rank] += 1
 
         bust_table[dealer_upcard_rank] /= HANDS_TO_SIMULATE
-        print('Completed:', count, dealer_upcard_rank.name, 'Bust')
 
-    return_queue.put((count, bust_table))
+    progress_queue.put(('result', count, bust_table))
 
 def simulate_dealer_hands(out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
-    """Simulate dealer hands and count the number of dealer busts."""
+    """Simulate dealer hands and count the number of dealer busts.
+
+    A separate progress bar advances once per count as each worker completes.
+    """
     bust_odds = {}
 
     ctx = _mp_context()
-    return_queue = ctx.Queue(maxsize=len(COUNTS))
-    max_cores = multiprocessing.cpu_count()
-    processes_count = 0
+    queue = ctx.Queue()
+    max_cores = max(1, multiprocessing.cpu_count())
     processes = []
-    for count in COUNTS:
-        p = ctx.Process(target=simulate_dealer_per_count, args=(return_queue, count))
-        processes.append(p)
-        p.start()
-        processes_count += 1
 
-        if processes_count == max_cores:
-            # Process will not end if there's something in the queue, so we have to
-            # grab the result of each process before we continue
-            for _ in range(processes_count):
-                result = return_queue.get()
-                count = result[0]
-                bust_odds[count] = result[1]
+    counts = list(COUNTS)
+    next_idx = 0
 
-            processes_count = 0
+    def launch(count):
+        proc = ctx.Process(target=simulate_dealer_per_count,
+                           args=(queue, count))
+        proc.start()
+        processes.append(proc)
 
-    for _ in range(processes_count):
-        result = return_queue.get()
-        count = result[0]
-        bust_odds[count] = result[1]
+    bar = ChargingBar('Dealer bust   ', max=len(counts))
+    bar.start()
 
+    active = 0
+    while next_idx < len(counts) and active < max_cores:
+        launch(counts[next_idx])
+        next_idx += 1
+        active += 1
+
+    results = 0
+    while results < len(counts):
+        _, count, bust_table = queue.get()
+        bust_odds[count] = bust_table
+        results += 1
+        active -= 1
+        bar.next()
+        if next_idx < len(counts):
+            launch(counts[next_idx])
+            next_idx += 1
+            active += 1
+
+    bar.finish()
     for process in processes:
         process.join()
 
@@ -307,9 +343,6 @@ def main(choices=None, basic_strategy=True, dealer_bust=True):
         build_memo_table(basic_strategy_table, out_dir)
         # Verbose settings file + JSON of every situation and its action outcomes.
         save_run(run_dir, choices, basic_strategy_table)
-
-    if basic_strategy and dealer_bust:
-        print('Completed basic strategy calculations, moving onto dealer bust odds.')
 
     # Table 2: dealer bust odds
     if dealer_bust:

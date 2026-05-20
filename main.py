@@ -10,8 +10,14 @@ def main(args):
     ``blackjack_enums`` globals. The heavy gameplay modules are imported only
     afterwards so they bind the configured values (see ``shared/config.py``).
     """
-    if len(args) != 2 or args[1] not in {'CALCS', 'SIMULATE'}:
-        print('Usage: python main.py CALCS or python main.py SIMULATE')
+    if len(args) != 2 or args[1] not in {'CALCS', 'SIMULATE', 'CALCS_HISTORY'}:
+        print('Usage: python main.py CALCS | SIMULATE | CALCS_HISTORY')
+        return
+
+    # CALCS_HISTORY just reports on previously completed runs; no config needed.
+    if args[1] == 'CALCS_HISTORY':
+        from calcs.history import print_history
+        print_history()
         return
 
     # Configure rules/factors via the terminal UI BEFORE importing heavy modules.

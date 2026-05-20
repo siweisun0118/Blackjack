@@ -1,10 +1,7 @@
 out
 misc
 implemented_rules.txt
-
-# Generated CALCS run archives: keep the folder, ignore the run outputs.
-completed_calculations/*
-!completed_calculations/.gitkeep
+issues.txt
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

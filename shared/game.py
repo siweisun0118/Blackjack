@@ -56,6 +56,18 @@ class Game:
         self.count = 0
         self.shoe.build_and_shuffle()
 
+    def true_count(self) -> float:
+        """Running count divided by the number of decks REMAINING in the shoe.
+
+        Betting, insurance, and strategy deviations must all use the same true
+        count. Dividing by remaining decks (not total decks) is what gives card
+        counting its edge.
+        """
+        decks_remaining = len(self.shoe) / CARDS_IN_DECK
+        if decks_remaining <= 0:
+            return float(self.count)
+        return self.count / decks_remaining
+
     def game_loop(self) -> dict:
         """Main blackjack gameplay loop."""
         player: Player
@@ -113,7 +125,7 @@ class Game:
                     continue
 
                 # Insurance calculations
-                if player.take_insurance(self.count / self.shoe.num_decks):
+                if player.take_insurance(self.true_count()):
                     if dealer_blackjack:
                         for hand in player.hands:
                             hand.result = Results.INSURED
@@ -147,8 +159,9 @@ class Game:
 
             for hand in player.hands:
                 if hand.total == HandType.BLACKJACK:
-                    if dealer_blackjack and player.take_insurance(self.count / self.shoe.num_decks):
-                        player.total_money += hand.bet
+                    if dealer_blackjack and player.take_insurance(self.true_count()):
+                        # Even money is a guaranteed 1:1 payout; it is credited
+                        # once, in Player.payout (Results.EVEN_MONEY).
                         hand.result = Results.EVEN_MONEY
                     elif dealer_blackjack:
                         hand.result = Results.PUSH
@@ -168,7 +181,7 @@ class Game:
                 while hand.can_get_more:
                     assert len(self.shoe) > 0
                     action = player.apply_strategy(hand_index, self.dealer_upcard, \
-                        self.count / (len(self.shoe) / CARDS_IN_DECK))
+                        self.true_count())
 
                     match action:
                         case Actions.HIT:
@@ -365,13 +378,17 @@ class Game:
                 player.payout(hand.result, hand.bet)
 
             # Update player bets if necessary
-            player.update_bets(self.count / self.shoe.num_decks)
+            player.update_bets(self.true_count())
 
-        # Update card count
+        # Count the dealer's previously face-down hole card now that the round
+        # is over and it has been revealed. (The upcard was already counted when
+        # it was dealt; counting it again here would double-count it and leave
+        # the hole card uncounted.)
         assert self.dealer_upcard
-        if self.dealer_upcard.rank in NEGATIVE_COUNTS:
+        dealer_hole_card = self.players[-1].hands[0].cards[0]
+        if dealer_hole_card.rank in NEGATIVE_COUNTS:
             self.count -= 1
-        elif self.dealer_upcard.rank in POSITIVE_COUNTS:
+        elif dealer_hole_card.rank in POSITIVE_COUNTS:
             self.count += 1
 
     def reset_hands(self):

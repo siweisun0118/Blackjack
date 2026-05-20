@@ -1,7 +1,10 @@
 REQUIRES PYTHON VERSION 3.11 OR GREATER
 
 Only run main.py, do not independently run another other python modules in the repo.
-Usage: python main.py CALCS or python main.py SIMULATE
+Usage: python main.py CALCS | SIMULATE | CALCS_HISTORY
+
+CALCS_HISTORY reads every run directory under completed_calculations/ and prints
+a verbose list of the configuration used in each completed run.
 
 CONFIGURATION
 On startup (for both CALCS and SIMULATE) a terminal configuration UI lists every
