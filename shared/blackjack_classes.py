@@ -3,7 +3,8 @@ import random
 import json
 
 from shared.blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, \
-    Results, Suits, TEN_RANKS, MIN_BET
+    Results, Suits, TEN_RANKS, MIN_BET, DEALER_STAND, HIT_SOFT_17, \
+    ONE_CARD_AFTER_ACE_SPLIT, RESPLIT_ACES, MAX_SPLIT
 from shared.strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
     SPLITTING_DEV_JSON, HARD_TOTALS_DEV_JSON, SOFT_TOTALS_DEV_JSON
 
@@ -135,8 +136,8 @@ class Hand:
         self.total = self.get_best_total()
         self.split_hand = True
 
-        # Only allowed one more card after splitting aces
-        if self.cards[0].rank == Ranks.ACE:
+        # Only allowed one more card after splitting aces (rule-dependent)
+        if self.cards[0].rank == Ranks.ACE and ONE_CARD_AFTER_ACE_SPLIT:
             new_hand.can_get_more = False
             self.can_get_more = False
 
@@ -152,13 +153,22 @@ class Hand:
         return len(self.cards) == 2 and not self.doubled_hand and self.can_get_more
 
     def dealer_stand(self):
-        """Check if dealer should stand on this hand."""
+        """Check if dealer should stand on this hand.
+
+        References DEALER_STAND (the stand threshold) and HIT_SOFT_17 instead of
+        assuming a hard-coded 17 / always hitting soft 17.
+        """
         assert self.total not in (HandType.HARD, HandType.SOFT)
 
         self.total = self.get_best_total()
-        if self.total == HandType.BLACKJACK or self.total == HandType.BUST or self.total > 17:
+        if self.total == HandType.BLACKJACK or self.total == HandType.BUST \
+            or self.total > DEALER_STAND:
             return True
-        if self.total == 17 and self.hand_type != HandType.SOFT:
+        if self.total == DEALER_STAND:
+            # On a soft total at the stand threshold (e.g. soft 17), stand only
+            # if the rules say the dealer should NOT hit soft 17.
+            if self.hand_type == HandType.SOFT:
+                return not HIT_SOFT_17
             return True
         return False
 
@@ -212,18 +222,31 @@ class Hand:
     @staticmethod
     def split_until_cannot_split(hands, shoe):
         """Continue splitting until not allowed to split anymore.
-           Will also hit on the generated hands."""
+           Will also hit on the generated hands.
+
+           Respects MAX_SPLIT (maximum number of hands) and RESPLIT_ACES
+           instead of splitting without limit."""
         assert len(hands) == 1
         done_splitting = False
         while not done_splitting:
             done_splitting = True
             for hand in hands:
-                if hand.can_split():
-                    new_hand = hand.split()
-                    new_hand.hit(shoe.deal_one())
-                    hand.hit(shoe.deal_one())
-                    hands.append(new_hand)
-                    done_splitting = False
+                # Respect the maximum number of hands allowed from splitting.
+                if len(hands) >= MAX_SPLIT:
+                    break
+                if not hand.can_split():
+                    continue
+                # Aces may only be re-split if the rules allow it. A hand that is
+                # itself the product of a previous split and shows a pair of aces
+                # is a re-split candidate.
+                if hand.split_hand and hand.cards[0].rank == Ranks.ACE \
+                    and not RESPLIT_ACES:
+                    continue
+                new_hand = hand.split()
+                new_hand.hit(shoe.deal_one())
+                hand.hit(shoe.deal_one())
+                hands.append(new_hand)
+                done_splitting = False
 
         return hands
 

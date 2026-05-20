@@ -3,8 +3,25 @@ REQUIRES PYTHON VERSION 3.11 OR GREATER
 Only run main.py, do not independently run another other python modules in the repo.
 Usage: python main.py CALCS or python main.py SIMULATE
 
-For Blackjack, these rules are currently assumed:
-1. Doubling after split is allowed
-2. Dealer hits soft 17
-3. Blackjack pays 3:2
-4. Only allowed one card after splitting Aces
+CONFIGURATION
+On startup (for both CALCS and SIMULATE) a terminal configuration UI lists every
+game rule and factor with its current value and a set of options. Press Enter to
+keep the current value or type an option number to change it. The committed
+values in shared/blackjack_enums.py are always used as the defaults.
+
+Configurable rules include: whether the dealer hits soft 17, the dealer stand
+total, double-after-split, one-card-after-ace-split, re-splitting aces, the
+maximum number of split hands, number of decks, blackjack payout, and shoe
+penetration. Configurable factors include starting money, min/max bet, rounds,
+games, bet spread ratio, count ratio, insurance limit/cost, and hands simulated
+per situation.
+
+CALCS OUTPUT
+A completed CALCS run is archived under completed_calculations/<run-name>/ (the
+run name encodes the chosen option indices). The directory contains a verbose
+settings file, a JSON of every situation and its action outcomes, and the
+per-count best-action CSV files. A confirmation email with a zip of this
+directory is sent when the run finishes.
+
+TESTS
+Run the unit tests from the repository root with: python -m pytest

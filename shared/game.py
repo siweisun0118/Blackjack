@@ -2,9 +2,9 @@
 
 from shared.blackjack_classes import Hand, Shoe, Card
 from shared.blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, \
-        STARTING_MONEY, TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, \
-            StrategyType, TableType
+    DEALER_STAND, DOUBLE_AFTER_SPLIT, INSURANCE_COST, MAX_SPLIT, MAX_TOTAL, NEGATIVE_COUNTS, \
+        POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, TEN_RANKS, Actions, HandType, \
+            PlayerStatus, Ranks, Results, StrategyType, TableType
 from shared.player import Player
 from shared.visualize import plot_player_totals
 
@@ -178,11 +178,15 @@ class Game:
                         case Actions.DOUBLE:
                             hand.double(self.get_next_card())
                         case Actions.SPLIT:
-                            # TODO: ALLOW MULTIPLE SPLITS
-                            new_hand = hand.split()
-                            hand.hit(self.get_next_card())
-                            new_hand.hit(self.get_next_card())
-                            player.hands.append(new_hand)
+                            # Respect MAX_SPLIT: only split while under the hand
+                            # cap, otherwise play the hand out by hitting.
+                            if len(player.hands) < MAX_SPLIT:
+                                new_hand = hand.split()
+                                hand.hit(self.get_next_card())
+                                new_hand.hit(self.get_next_card())
+                                player.hands.append(new_hand)
+                            else:
+                                hand.hit(self.get_next_card())
 
     @staticmethod
     def play_hands_static(initial_action: Actions, initial_table: TableType,
@@ -224,7 +228,7 @@ class Game:
 
         dealer_total = Game.dealer_hand_static(shoe, dealer_hand)
         if isinstance(dealer_total, int):
-            assert dealer_total >= 17, dealer_hand
+            assert dealer_total >= DEALER_STAND, dealer_hand
         else:
             assert dealer_total in (HandType.BLACKJACK, HandType.BUST)
 
@@ -266,7 +270,9 @@ class Game:
 
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
-                    can_double = initial_action == Actions.SPLIT
+                    # Doubling on a post-split hand is only allowed when the
+                    # rules permit double-after-split.
+                    can_double = initial_action == Actions.SPLIT and DOUBLE_AFTER_SPLIT
                     expected_value = memo_table[count][upcard.rank][table_type][hand_total].get_max(
                         can_double, False)[1]
 
@@ -327,7 +333,7 @@ class Game:
 
         # Otherwise, highest number wins
         dealer_total = dealer_hand.total
-        assert isinstance(dealer_total , int) and dealer_total >= 17, dealer_total
+        assert isinstance(dealer_total , int) and dealer_total >= DEALER_STAND, dealer_total
         for player in self.players[:-1]:
             if player.status == PlayerStatus.INACTIVE:
                 continue

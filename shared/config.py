@@ -1,0 +1,278 @@
+"""Terminal configuration UI for Blackjack game rules and factors.
+
+This module lets a user pick game rules (hit soft 17, double after split, ...)
+and game factors (starting money, bet limits, ...) through a numbered terminal
+menu. The chosen values are written back onto the ``blackjack_enums`` module's
+globals *in memory* (see :func:`apply_config`).
+
+For the chosen values to take effect, configuration MUST run before the heavy
+gameplay modules (``calcs``/``simulate``/``game``/...) are imported, because
+those modules bind the globals by name at import time. ``main.py`` is structured
+so that :func:`run_config` runs first and the heavy modules are imported only
+afterwards.
+
+The committed values in ``blackjack_enums`` are always used as the defaults, so
+defaults never drift between runs (nothing is written back to the source file).
+
+Note: the ``CHARLIE`` rule is intentionally NOT exposed here. It is kept around
+in ``blackjack_enums`` as a potential future feature but is not referenced.
+"""
+from shared import blackjack_enums
+
+
+class Option:
+    """A single selectable option for a configuration item."""
+    def __init__(self, label: str, value):
+        self.label = label
+        self.value = value
+
+    def __repr__(self):
+        return f'Option({self.label!r}, {self.value!r})'
+
+
+class ConfigItem:
+    """A configurable rule/factor: maps to a global in ``blackjack_enums``."""
+    def __init__(self, key: str, description: str, options: list):
+        self.key = key
+        self.description = description
+        self.options = options
+
+    def default_index(self, module=blackjack_enums) -> int:
+        """Index of the option matching the current global value (0 if none)."""
+        current = getattr(module, self.key, None)
+        for i, option in enumerate(self.options):
+            if option.value == current and type(option.value) is type(current):
+                return i
+        # Fall back to value-only comparison (handles bool/int edge cases)
+        for i, option in enumerate(self.options):
+            if option.value == current:
+                return i
+        return 0
+
+
+# Ordered list of configurable items. The current committed values in
+# blackjack_enums must appear among each item's options so they can be the
+# default selection. CHARLIE is deliberately excluded.
+CONFIG_ITEMS = [
+    # --- Game rules ---
+    ConfigItem('HIT_SOFT_17', 'Whether the dealer hits a soft 17', [
+        Option('Dealer stands on all 17s (S17)', False),
+        Option('Dealer hits soft 17 (H17)', True),
+    ]),
+    ConfigItem('DEALER_STAND', 'Total at which the dealer stands', [
+        Option('Dealer stands on 16+', 16),
+        Option('Dealer stands on 17+', 17),
+        Option('Dealer stands on 18+', 18),
+    ]),
+    ConfigItem('DOUBLE_AFTER_SPLIT', 'Whether doubling after a split is allowed', [
+        Option('Double after split NOT allowed', False),
+        Option('Double after split allowed', True),
+    ]),
+    ConfigItem('ONE_CARD_AFTER_ACE_SPLIT', 'Cards drawn after splitting aces', [
+        Option('Draw freely after splitting aces', False),
+        Option('Only one card after splitting aces', True),
+    ]),
+    ConfigItem('RESPLIT_ACES', 'Whether split aces may be re-split', [
+        Option('Cannot resplit aces', False),
+        Option('Can resplit aces', True),
+    ]),
+    ConfigItem('MAX_SPLIT', 'Maximum number of hands from splitting', [
+        Option('No splitting (1 hand)', 1),
+        Option('Up to 2 hands', 2),
+        Option('Up to 3 hands', 3),
+        Option('Up to 4 hands', 4),
+    ]),
+    ConfigItem('NUM_DECKS', 'Number of decks in the shoe', [
+        Option('1 deck', 1),
+        Option('2 decks', 2),
+        Option('4 decks', 4),
+        Option('6 decks', 6),
+        Option('8 decks', 8),
+    ]),
+    ConfigItem('BLACKJACK_PAYOUT', 'Payout multiplier for a blackjack', [
+        Option('6:5 (1.2x)', 1.2),
+        Option('3:2 (1.5x)', 1.5),
+        Option('1:1 (1.0x)', 1.0),
+        Option('2:1 (2.0x)', 2.0),
+    ]),
+    ConfigItem('SHUFFLE_AFTER', 'Shoe penetration before reshuffling', [
+        Option('Reshuffle after 50% penetration', 0.5),
+        Option('Reshuffle after 75% penetration', 0.75),
+        Option('Reshuffle after 92% penetration', 0.92),
+        Option('Reshuffle after 100% penetration', 1.0),
+    ]),
+    # --- Game factors ---
+    ConfigItem('STARTING_MONEY', 'Money each player starts with', [
+        Option('500', 500),
+        Option('1000', 1000),
+        Option('2000', 2000),
+        Option('5000', 5000),
+        Option('10000', 10000),
+    ]),
+    ConfigItem('MIN_BET', 'Minimum bet at the table', [
+        Option('10', 10),
+        Option('15', 15),
+        Option('25', 25),
+        Option('50', 50),
+        Option('100', 100),
+    ]),
+    ConfigItem('MAX_BET', 'Maximum bet at the table', [
+        Option('100', 100),
+        Option('500', 500),
+        Option('1000', 1000),
+        Option('5000', 5000),
+    ]),
+    ConfigItem('ROUNDS', 'Rounds played per game (SIMULATE)', [
+        Option('10', 10),
+        Option('25', 25),
+        Option('50', 50),
+        Option('100', 100),
+        Option('1000', 1000),
+    ]),
+    ConfigItem('GAMES', 'Number of games to simulate (SIMULATE)', [
+        Option('10', 10),
+        Option('50', 50),
+        Option('100', 100),
+        Option('500', 500),
+        Option('1000', 1000),
+    ]),
+    ConfigItem('BET_SPREAD_RATIO', 'Bet spread ratio for the counting strategy', [
+        Option('1.5', 1.5),
+        Option('2.0', 2.0),
+        Option('2.5', 2.5),
+        Option('3.0', 3.0),
+    ]),
+    ConfigItem('COUNT_RATIO', 'Count intervals before bets become more aggressive', [
+        Option('1', 1),
+        Option('2', 2),
+        Option('3', 3),
+    ]),
+    ConfigItem('INSURANCE_LIMIT', 'True count at/above which insurance is taken', [
+        Option('2', 2),
+        Option('3', 3),
+        Option('4', 4),
+        Option('5', 5),
+    ]),
+    ConfigItem('INSURANCE_COST', 'Insurance cost as a fraction of the bet', [
+        Option('0.25 (quarter bet)', 0.25),
+        Option('0.5 (half bet)', 0.5),
+    ]),
+    ConfigItem('HANDS_TO_SIMULATE', 'Hands simulated per situation (CALCS)', [
+        Option('100', 100),
+        Option('1000', 1000),
+        Option('10000', 10000),
+        Option('100000', 100000),
+    ]),
+]
+
+
+def _format_item(item: ConfigItem, position: str, module=blackjack_enums) -> str:
+    """Build the menu text for a single configuration item."""
+    default_idx = item.default_index(module)
+    lines = [f'[{position}] {item.key} - {item.description}']
+    current_label = item.options[default_idx].label
+    lines.append(f'    Current: {current_label}')
+    for i, option in enumerate(item.options):
+        marker = '  (current)' if i == default_idx else ''
+        lines.append(f'    {i}) {option.label}{marker}')
+    return '\n'.join(lines)
+
+
+def prompt_config(input_fn=input, output_fn=print, module=blackjack_enums) -> dict:
+    """Interactively prompt for every configuration item.
+
+    Returns a dict ``{key: {'index': int, 'value': Any, 'label': str}}``.
+    Blank input keeps the current default for that item.
+    """
+    output_fn('=' * 60)
+    output_fn('Blackjack configuration')
+    output_fn('Press Enter to keep the current value, or type an option number.')
+    output_fn('=' * 60)
+
+    choices = {}
+    total = len(CONFIG_ITEMS)
+    for position, item in enumerate(CONFIG_ITEMS, start=1):
+        default_idx = item.default_index(module)
+        output_fn(_format_item(item, f'{position}/{total}', module))
+
+        chosen_idx = default_idx
+        while True:
+            raw = input_fn('Select option [Enter to keep current]: ')
+            raw = (raw or '').strip()
+            if raw == '':
+                chosen_idx = default_idx
+                break
+            if raw.isdigit() and 0 <= int(raw) < len(item.options):
+                chosen_idx = int(raw)
+                break
+            output_fn(f'    Invalid choice "{raw}". Enter 0-{len(item.options) - 1} '
+                      'or press Enter.')
+
+        option = item.options[chosen_idx]
+        choices[item.key] = {'index': chosen_idx, 'value': option.value,
+                             'label': option.label}
+        output_fn(f'    -> {option.label}\n')
+
+    return choices
+
+
+def apply_config(choices: dict, module=blackjack_enums) -> None:
+    """Write the chosen values onto the target module's globals (in memory)."""
+    for key, choice in choices.items():
+        setattr(module, key, choice['value'])
+
+
+def run_config(input_fn=input, output_fn=print, module=blackjack_enums,
+               apply: bool = True) -> dict:
+    """Run the full configuration flow and (by default) apply the choices.
+
+    Returns the ``choices`` dict so callers can name output directories and
+    build the results email body from the selected configuration.
+    """
+    choices = prompt_config(input_fn=input_fn, output_fn=output_fn, module=module)
+    if apply:
+        apply_config(choices, module=module)
+    output_fn('Configuration applied.\n')
+    return choices
+
+
+def _resolve_choices(choices: dict | None, module=blackjack_enums) -> dict:
+    """Return a complete choices dict, filling any gaps from current globals."""
+    choices = choices or {}
+    resolved = {}
+    for item in CONFIG_ITEMS:
+        if item.key in choices:
+            resolved[item.key] = choices[item.key]
+        else:
+            idx = item.default_index(module)
+            option = item.options[idx]
+            resolved[item.key] = {'index': idx, 'value': option.value,
+                                  'label': option.label}
+    return resolved
+
+
+def settings_to_text(choices: dict | None = None, module=blackjack_enums) -> str:
+    """Verbose human-readable description of the settings used."""
+    resolved = _resolve_choices(choices, module)
+    lines = ['Blackjack settings used for this run:', '']
+    for item in CONFIG_ITEMS:
+        choice = resolved[item.key]
+        lines.append(f'{item.description}:')
+        lines.append(f'    {item.key} = {choice["value"]}  ({choice["label"]})')
+    return '\n'.join(lines) + '\n'
+
+
+def build_email_body(choices: dict | None = None, time_taken: int = 0,
+                     module=blackjack_enums) -> str:
+    """Build the results email body from the selected configuration."""
+    body = 'Calculations completed with the following parameters:\n\n'
+    body += settings_to_text(choices, module)
+    body += f'\nTotal time taken: {time_taken} seconds.\n'
+    return body
+
+
+def run_directory_name(choices: dict | None = None, module=blackjack_enums) -> str:
+    """Deterministic directory name representing the settings (option indices)."""
+    resolved = _resolve_choices(choices, module)
+    indices = '-'.join(str(resolved[item.key]['index']) for item in CONFIG_ITEMS)
+    return f'run_{indices}'

@@ -1,10 +1,12 @@
 """Perform simulations to calculate correct actions for each hand."""
 import copy
 import csv
-from multiprocessing import Process, Queue, cpu_count
+import multiprocessing
 import os
 from pprint import pprint
 import random
+import shutil
+import sys
 import time
 from typing import Tuple
 
@@ -15,8 +17,20 @@ from shared.blackjack_enums import ACTION_TO_STRING, CALCULATIONS_DIRECTORY, \
     COUNTS, HANDS_TO_SIMULATE, \
     NEGATIVE_COUNTS, NUM_DECKS, ORDERED_RANKS, POSITIVE_COUNTS, \
     TABLE_TYPE_TO_HAND_TOTAL, TARGET_DIRECTORY, Actions, HandType, TableType
+from shared.config import build_email_body, run_directory_name
 from shared.game import Game
 from calcs.email_results import send_email
+from calcs.output import COMPLETED_CALCULATIONS_DIR, save_run, zip_run
+
+
+def _mp_context():
+    """Return a 'fork' multiprocessing context so child processes inherit the
+    configured globals. Falls back to the default context if fork is
+    unavailable (non-POSIX platforms)."""
+    try:
+        return multiprocessing.get_context('fork')
+    except ValueError:
+        return multiprocessing.get_context()
 
 
 def build_deck_with_count_and_hand(true_count=0, num_decks=8):
@@ -132,7 +146,8 @@ def memo_table_to_csv(memo_table, count, out_dir=TARGET_DIRECTORY + CALCULATIONS
             writer = csv.writer(f)
             writer.writerows(data_to_write)
 
-def simulate_per_count(return_queue: Queue, memo_table, count):
+def simulate_per_count(return_queue, memo_table, count,
+                       out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Simulate hands for each count."""
     completed_iterations = 0
     total_iterations = len(ORDERED_RANKS) * sum(len(ranks)
@@ -151,22 +166,24 @@ def simulate_per_count(return_queue: Queue, memo_table, count):
                       str(completed_iterations) + '/' + str(total_iterations),
                       'Basic Strategy')
 
-    memo_table_to_csv(memo_table, count)
+    memo_table_to_csv(memo_table, count, out_dir)
     return_queue.put((count, memo_table))
 
-def build_memo_table(memo_table):
+def build_memo_table(memo_table, out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Create and completely fill out memo table. Spawns child processes for performance."""
     # Table structure: count -> table type -> dealer upcard -> hand total -> action
     # Build base tables
     for count in COUNTS:
         build_base_memo_table(memo_table, count)
 
-    return_queue = Queue(maxsize=len(COUNTS))
-    max_cores = cpu_count()
+    ctx = _mp_context()
+    return_queue = ctx.Queue(maxsize=len(COUNTS))
+    max_cores = multiprocessing.cpu_count()
     processes_count = 0
     processes = []
     for count in COUNTS:
-        p = Process(target=simulate_per_count, args=(return_queue, memo_table, count))
+        p = ctx.Process(target=simulate_per_count,
+                        args=(return_queue, memo_table, count, out_dir))
         processes.append(p)
         p.start()
         processes_count += 1
@@ -189,12 +206,12 @@ def build_memo_table(memo_table):
     for process in processes:
         process.join()
 
-    # Save memo table
-    with open(TARGET_DIRECTORY + CALCULATIONS_DIRECTORY +
-              'calculations.txt', 'w', encoding='utf-8') as f:
+    # Save a human-readable dump of the memo table alongside the CSVs.
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, 'calculations.txt'), 'w', encoding='utf-8') as f:
         pprint(memo_table, stream=f)
 
-def simulate_dealer_per_count(return_queue: Queue, count):
+def simulate_dealer_per_count(return_queue, count):
     """Simulate dealer bust probability based on the count."""
     bust_table = {}
     for dealer_upcard_rank in ORDERED_RANKS:
@@ -211,16 +228,17 @@ def simulate_dealer_per_count(return_queue: Queue, count):
 
     return_queue.put((count, bust_table))
 
-def simulate_dealer_hands():
+def simulate_dealer_hands(out_dir=TARGET_DIRECTORY + CALCULATIONS_DIRECTORY):
     """Simulate dealer hands and count the number of dealer busts."""
     bust_odds = {}
 
-    return_queue = Queue(maxsize=len(COUNTS))
-    max_cores = cpu_count()
+    ctx = _mp_context()
+    return_queue = ctx.Queue(maxsize=len(COUNTS))
+    max_cores = multiprocessing.cpu_count()
     processes_count = 0
     processes = []
     for count in COUNTS:
-        p = Process(target=simulate_dealer_per_count, args=(return_queue, count))
+        p = ctx.Process(target=simulate_dealer_per_count, args=(return_queue, count))
         processes.append(p)
         p.start()
         processes_count += 1
@@ -243,30 +261,67 @@ def simulate_dealer_hands():
     for process in processes:
         process.join()
 
-    with open(TARGET_DIRECTORY + CALCULATIONS_DIRECTORY +
-              'dealer_bust.txt', 'w', encoding='utf-8') as f:
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, 'dealer_bust.txt'), 'w', encoding='utf-8') as f:
         pprint(bust_odds, stream=f)
 
-def main(basic_strategy=True, dealer_bust=True):
-    """Driver method for building strategy tables."""
+def resolve_run_dir(choices, input_fn=input):
+    """Return the run directory for these settings, handling overwrite.
+
+    If a run with the same settings already exists, the user is asked to
+    confirm overwriting. Declining exits the process with status 0. On
+    confirmation (or when the directory does not exist) the directory is
+    (re)created and returned.
+    """
+    run_dir = os.path.join(COMPLETED_CALCULATIONS_DIR, run_directory_name(choices))
+    if os.path.isdir(run_dir):
+        answer = input_fn(
+            f'A run with these settings already exists at "{run_dir}".\n'
+            'Overwrite it? [y/N]: ')
+        if (answer or '').strip().lower() not in {'y', 'yes'}:
+            print('Run already completed with these settings; not overwriting. Exiting.')
+            sys.exit(0)
+        shutil.rmtree(run_dir)
+
+    os.makedirs(run_dir, exist_ok=True)
+    return run_dir
+
+
+def main(choices=None, basic_strategy=True, dealer_bust=True):
+    """Driver method for building strategy tables.
+
+    ``choices`` is the configuration selected via shared/config.py (already
+    applied to the globals before this module was imported). It is used to name
+    the output directory and to build the results email body.
+    """
     random.seed()
+    start_time = time.time()
+
+    # Determine (and, if necessary, confirm overwrite of) the run directory.
+    run_dir = resolve_run_dir(choices)
+    out_dir = run_dir + os.sep
 
     # Table 1: basic strategy tables
     if basic_strategy:
         basic_strategy_table = {}
-        build_memo_table(basic_strategy_table)
+        build_memo_table(basic_strategy_table, out_dir)
+        # Verbose settings file + JSON of every situation and its action outcomes.
+        save_run(run_dir, choices, basic_strategy_table)
 
     if basic_strategy and dealer_bust:
         print('Completed basic strategy calculations, moving onto dealer bust odds.')
 
     # Table 2: dealer bust odds
     if dealer_bust:
-        simulate_dealer_hands()
+        simulate_dealer_hands(out_dir)
 
-if __name__ == '__main__':
-    start_time = time.time()
-    main()
     time_taken = int(time.time() - start_time)
     print('Time Taken:', time_taken, 'seconds')
     print('Hands simulated per iteration:', HANDS_TO_SIMULATE)
-    send_email(time_taken)
+
+    # Archive the run and email a zipped copy as confirmation.
+    zip_path = zip_run(run_dir)
+    send_email(body=build_email_body(choices, time_taken), attachments=[zip_path])
+
+if __name__ == '__main__':
+    main()

@@ -1,32 +1,29 @@
 '''Send email from sniuswie address.'''
 from email.message import EmailMessage
+import os
 import smtplib
 
-from shared.blackjack_enums import CALCULATIONS_DIRECTORY, HANDS_TO_SIMULATE, \
-    NUM_DECKS, TARGET_DIRECTORY
+from shared.config import build_email_body
 
-def send_email(time_taken=0):
-    '''Send email indicating that calculations are done.'''
+
+def send_email(body=None, attachments=None, subject='Blackjack Calculations Complete',
+               choices=None, time_taken=0):
+    '''Send email indicating that calculations are done.
+
+    The message body is built from the selected configuration (see
+    shared/config.build_email_body) rather than hard-coded rules. ``attachments``
+    is a list of file paths to attach (e.g. a zip of the completed run).
+    '''
     # Email configuration
     smtp_server = 'smtp.gmail.com'  # e.g., 'smtp.gmail.com'
     port = 587  # or 465 for SSL
     sender_email = 'sniuswie@gmail.com'
     sender_password = 'hdem slrr atxt ljmf'
     receiver_email = 'siweisun@umich.edu'
-    subject = 'Blackjack Calculations Complete'
 
-    # Message body
-    body = 'Calculations completed with the following parameters:\n'
-    body += 'Number of decks: ' + str(NUM_DECKS) + '\n'
-    body += 'Number of simulated hands: ' + str(HANDS_TO_SIMULATE) + '\n'
-    body += 'Dealer hits soft 17\n'
-    body += 'Dealer peaks for Blackjack\n'
-    body += 'Blackjack pays 3:2\n'
-    body += 'Player does not bet spread\n'
-    body += 'Double after split is allowed\n'
-    body += 'Split aces as many times as possible\n'
-    body += 'Only one card after ace\n'
-    body += 'Total time taken: ' + str(time_taken) + ' seconds.\n'
+    # Build the message body from the selected configuration if not provided.
+    if body is None:
+        body = build_email_body(choices, time_taken)
 
     # Create the email message
     message = EmailMessage()
@@ -35,19 +32,15 @@ def send_email(time_taken=0):
     message['To'] = receiver_email
     message.set_content(body)
 
-    basic_strategy = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'calculations.txt'
-    with open(basic_strategy, 'rb') as fp:
-        file_data = fp.read()
-        maintype, _, subtype = ('application/octet-stream').partition('/')
-        message.add_attachment(file_data, maintype=maintype, subtype=subtype,
-                               filename=basic_strategy)
-
-    dealer_bust = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'dealer_bust.txt'
-    with open(dealer_bust, 'rb') as fp:
-        file_data = fp.read()
-        maintype, _, subtype = ('application/octet-stream').partition('/')
-        message.add_attachment(file_data, maintype=maintype, subtype=subtype,
-                               filename=dealer_bust)
+    for path in (attachments or []):
+        try:
+            with open(path, 'rb') as fp:
+                file_data = fp.read()
+            maintype, _, subtype = ('application/octet-stream').partition('/')
+            message.add_attachment(file_data, maintype=maintype, subtype=subtype,
+                                   filename=os.path.basename(path))
+        except OSError as e:
+            print(f'Could not attach {path}: {e}')
 
     try:
         # Connect to the SMTP server
@@ -56,7 +49,8 @@ def send_email(time_taken=0):
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, receiver_email, message.as_string())
         print('Email sent successfully!')
-    except smtplib.SMTPResponseException as e:
+    except Exception as e:  # pylint: disable=broad-except
+        # A failed email should never discard a long calculation run.
         print(f'Error sending email: {e}')
 
 if __name__ == '__main__':

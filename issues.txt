@@ -1,0 +1,115 @@
+CALCULATION ISSUES
+==================
+
+This file documents calculation problems found while reviewing why players
+(even with card counting) tend to lose all their money, which is mathematically
+unlikely — perfect counting should give a small but positive edge. These are
+DOCUMENTED ONLY; no game logic was changed as part of this review.
+
+Line numbers refer to the code as of this review.
+
+
+ISSUE 1 (PRIMARY) — True count uses total decks instead of remaining decks
+--------------------------------------------------------------------------
+The "true count" is the running count divided by the number of decks REMAINING
+in the shoe. The code is inconsistent about this:
+
+  - shared/game.py:171  (play_hands -> strategy deviations)
+        self.count / (len(self.shoe) / CARDS_IN_DECK)
+    Uses REMAINING decks. This is correct.
+
+  - shared/game.py:368  (payout_players -> Player.update_bets)
+        player.update_bets(self.count / self.shoe.num_decks)
+    Divides by TOTAL decks (shoe.num_decks, e.g. 8). Wrong.
+
+  - shared/game.py:116 and shared/game.py:150  (Player.take_insurance)
+        player.take_insurance(self.count / self.shoe.num_decks)
+    Divides by TOTAL decks. Wrong.
+
+Effect: with 8 decks the betting/insurance "true count" is roughly 8x too small,
+so it is almost always near zero. In Player.update_bets
+(shared/player.py:174-175) the bet multiplier is
+
+        MIN_BET * (BET_SPREAD_RATIO ** (true_count // COUNT_RATIO))
+
+so with a near-zero true count the exponent is 0 and the player keeps betting the
+table minimum even when the deck is rich. Card counting's entire advantage comes
+from betting MORE when the count is high; that never happens here. The player
+therefore plays an essentially flat-bet game whose base house edge is negative,
+and grinds down to zero. Insurance (shared/player.py:131, compared against
+INSURANCE_LIMIT) is likewise effectively never triggered / mistimed.
+
+This is the most likely explanation for "even counters lose all their money."
+
+
+ISSUE 2 — Dealer count corruption (hole card vs. upcard)
+--------------------------------------------------------
+At the deal (shared/game.py, Game.deal):
+  - The dealer's first card (hole card, cards[0]) is dealt face-down with
+    get_next_card(dealer_facedown=True) and is intentionally NOT counted.
+  - The dealer's second card (upcard, cards[1]) IS counted, and is stored as
+    self.dealer_upcard.
+
+At the end of the round (shared/game.py:372-375, payout_players):
+        if self.dealer_upcard.rank in NEGATIVE_COUNTS:
+            self.count -= 1
+        elif self.dealer_upcard.rank in POSITIVE_COUNTS:
+            self.count += 1
+
+This re-counts the UPCARD, which was already counted at the deal. The intent was
+presumably to count the previously-hidden HOLE CARD (cards[0]) now that the round
+is over. As written:
+  - the dealer upcard is counted twice, and
+  - the dealer hole card is never counted at all.
+
+Effect: every round the running count drifts by the difference between the hole
+card and the upcard. Over a shoe this corrupts the count, so both the bet sizing
+and the strategy deviations are driven by a wrong count — counting becomes noise
+and the expected edge disappears. (Correct fix would be to count
+self.players[-1].hands[0].cards[0], the hole card, instead of the upcard.)
+
+
+ISSUE 3 — Even money is paid twice
+----------------------------------
+When the player has a blackjack, the dealer shows an Ace and also has blackjack,
+and the player took insurance (even money):
+
+  - shared/game.py:151-152 (deal):
+        player.total_money += hand.bet
+        hand.result = Results.EVEN_MONEY
+  - shared/player.py:149-151 (payout, EVEN_MONEY case):
+        self.insured += 1
+        self.total_money += bet
+
+The bet is added to total_money in BOTH places, giving +2x the bet instead of the
+correct +1x (even money guarantees a 1:1 payout). This over-credits the player in
+that specific situation. It is in the player's favor (so not a cause of losing),
+but it is a clear accounting error.
+
+
+ISSUE 4 — Bet-sizing / penetration edge cases
+---------------------------------------------
+  a) Minimum-bet floor can be undercut. In Player.update_bets
+     (shared/player.py:174-176 and 188-189) the MIN_BET floor is applied first,
+     then the bet is capped at total_money / num_hands. When the player is low on
+     money (money/num_hands < MIN_BET) the resulting bet is BELOW the table
+     minimum, and reset_hands uses int(base_bet) (shared/player.py:195), which
+     truncates and can drive the effective bet toward 0.
+
+  b) Late-shoe true-count blow-up. shared/game.py:171 divides by
+     (len(self.shoe) / CARDS_IN_DECK). As the shoe nears exhaustion this
+     denominator becomes very small, so the deviation true count can spike to
+     extreme values right before the reshuffle, producing erratic late-shoe play.
+
+  c) MAX_BET is never enforced anywhere in the code, so a high count plus a large
+     bankroll can push bets arbitrarily high, increasing variance and risk of
+     ruin.
+
+
+SUMMARY
+-------
+Issues 1 and 2 together prevent card counting from ever expressing an edge: the
+bet spread never ramps (Issue 1) and the count itself is corrupted (Issue 2). The
+player ends up flat-betting into a negative-EV game and steadily loses. Issue 3 is
+a smaller accounting error, and Issue 4 lists secondary bet-sizing/penetration
+problems that add variance.
