@@ -1,0 +1,20 @@
+Blackjack simulation configuration:
+
+  - Number of decks in the shoe (NUM_DECKS): 8
+  - Dealer hits on soft 17 (H17 vs S17) (HIT_SOFT_17): H17 (dealer hits soft 17)
+  - Payout multiplier for a natural blackjack (BLACKJACK_PAYOUT): 3:2 (1.5x)
+  - Player may double down after a split (DAS) (DOUBLE_AFTER_SPLIT): Allowed (DAS)
+  - Player may split aces more than once (RESPLIT_ACES): Allowed
+  - Only one card may be taken after splitting aces (ONE_CARD_AFTER_ACE_SPLIT): One card only
+  - Maximum number of hands the player may split to (MAX_SPLIT): 4
+  - Fraction of shoe dealt before shuffling (penetration) (SHUFFLE_AFTER): 75%
+  - Player starting bankroll (STARTING_MONEY): 2000
+  - Minimum bet per hand (MIN_BET): 15
+  - Maximum bet per hand (MAX_BET): 1000
+  - Bet-spread multiplier per count interval for counters (BET_SPREAD_RATIO): 2.5
+  - True-count interval before bets become more aggressive (COUNT_RATIO): 1
+  - True count at or above which insurance is taken (INSURANCE_LIMIT): 3
+  - Fraction of bet required to take insurance (INSURANCE_COST): 50% of bet
+  - Number of rounds per simulated game (SIMULATE mode) (ROUNDS): 10
+  - Number of games to simulate (SIMULATE mode) (GAMES): 100
+  - Hands simulated per (count, upcard, hand) combo (CALCS) (HANDS_TO_SIMULATE): 100

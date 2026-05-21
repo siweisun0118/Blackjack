@@ -1,32 +1,37 @@
 '''Send email from sniuswie address.'''
+import os
 from email.message import EmailMessage
 import smtplib
 
-from shared.blackjack_enums import CALCULATIONS_DIRECTORY, HANDS_TO_SIMULATE, \
-    NUM_DECKS, TARGET_DIRECTORY
+from shared import config_ui
 
-def send_email(time_taken=0):
+
+def build_email_body(time_taken: int = 0) -> str:
+    """Build the email body from the user-selected configuration.
+
+    The body lists each chosen rule and parameter rather than hard-coding the
+    rule set, so it stays in sync with what was actually simulated.
+    """
+    body_lines = ['Calculations completed with the following parameters:', '']
+    for entry in config_ui.get_config_summary():
+        body_lines.append(f"  - {entry['description']}: {entry['label']}")
+    body_lines.append('')
+    body_lines.append(f'Total time taken: {time_taken} seconds.')
+    return '\n'.join(body_lines) + '\n'
+
+
+def send_email(time_taken: int = 0, archive_path: str | None = None,
+               run_dir: str | None = None):
     '''Send email indicating that calculations are done.'''
     # Email configuration
-    smtp_server = 'smtp.gmail.com'  # e.g., 'smtp.gmail.com'
-    port = 587  # or 465 for SSL
+    smtp_server = 'smtp.gmail.com'
+    port = 587  # 587 for STARTTLS
     sender_email = 'sniuswie@gmail.com'
     sender_password = 'hdem slrr atxt ljmf'
     receiver_email = 'siweisun@umich.edu'
     subject = 'Blackjack Calculations Complete'
 
-    # Message body
-    body = 'Calculations completed with the following parameters:\n'
-    body += 'Number of decks: ' + str(NUM_DECKS) + '\n'
-    body += 'Number of simulated hands: ' + str(HANDS_TO_SIMULATE) + '\n'
-    body += 'Dealer hits soft 17\n'
-    body += 'Dealer peaks for Blackjack\n'
-    body += 'Blackjack pays 3:2\n'
-    body += 'Player does not bet spread\n'
-    body += 'Double after split is allowed\n'
-    body += 'Split aces as many times as possible\n'
-    body += 'Only one card after ace\n'
-    body += 'Total time taken: ' + str(time_taken) + ' seconds.\n'
+    body = build_email_body(time_taken)
 
     # Create the email message
     message = EmailMessage()
@@ -35,29 +40,27 @@ def send_email(time_taken=0):
     message['To'] = receiver_email
     message.set_content(body)
 
-    basic_strategy = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'calculations.txt'
-    with open(basic_strategy, 'rb') as fp:
-        file_data = fp.read()
-        maintype, _, subtype = ('application/octet-stream').partition('/')
-        message.add_attachment(file_data, maintype=maintype, subtype=subtype,
-                               filename=basic_strategy)
-
-    dealer_bust = TARGET_DIRECTORY + CALCULATIONS_DIRECTORY + 'dealer_bust.txt'
-    with open(dealer_bust, 'rb') as fp:
-        file_data = fp.read()
-        maintype, _, subtype = ('application/octet-stream').partition('/')
-        message.add_attachment(file_data, maintype=maintype, subtype=subtype,
-                               filename=dealer_bust)
+    # Attach the zipped run directory if available.
+    if archive_path and os.path.isfile(archive_path):
+        with open(archive_path, 'rb') as fp:
+            file_data = fp.read()
+        message.add_attachment(file_data,
+                               maintype='application',
+                               subtype='zip',
+                               filename=os.path.basename(archive_path))
 
     try:
-        # Connect to the SMTP server
         with smtplib.SMTP(smtp_server, port) as server:
-            server.starttls()  # Use TLS for encryption (if using port 587)
+            server.starttls()
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, receiver_email, message.as_string())
         print('Email sent successfully!')
-    except smtplib.SMTPResponseException as e:
+    except smtplib.SMTPException as e:
         print(f'Error sending email: {e}')
+    except OSError as e:
+        # Network/SMTP-not-reachable: don't crash the calc run for this.
+        print(f'Error sending email (network): {e}')
+
 
 if __name__ == '__main__':
     send_email()

@@ -1,12 +1,61 @@
 """Module that applies blackjack strategy logic."""
 import random
 
+from shared import blackjack_enums
 from shared.blackjack_classes import Hand, Strategies
 from shared.blackjack_enums import RANK_TO_STRING, STRING_TO_ACTION, Actions, HandType
 
 
 # Instantiate strategies class
 strat = Strategies()
+
+
+# ---------------------------------------------------------------------------
+# S17 basic-strategy overrides (issues.txt Issue 10).
+#
+# The bundled CSV tables in ``Basic Strategy/`` encode an H17 chart (dealer
+# hits soft 17).  When the user configures S17 the deviations vs H17 are
+# small but real - listed below per the standard Wizard-of-Odds /
+# BJA "4+ decks" chart.  Anything not overridden falls through to the
+# loaded H17 table.
+#
+# Keys are stringified player totals (matching the JSON shape produced by
+# strategy_parser).  Values are dealer-upcard -> action character maps.
+# ---------------------------------------------------------------------------
+
+S17_HARD_OVERRIDES = {
+    # 11 vs Ace: H17 doubles, S17 hits.
+    '11': {'A': 'H'},
+}
+
+S17_SOFT_OVERRIDES = {
+    # Soft 18 vs Ace: H17 hits, S17 stands.
+    '18': {'A': 'S'},
+    # Soft 19 vs 6: H17 doubles, S17 stands.
+    '19': {'6': 'S'},
+    # Soft 20 vs 6: H17 doubles (with some charts), S17 stands.
+    '20': {'6': 'S'},
+}
+
+S17_SPLIT_OVERRIDES = {
+    # No mainstream split changes between H17 and S17 with current rules.
+}
+
+
+def _apply_s17_override(table_kind: str, hand_total_str: str, dealer_card_val: str,
+                        basic_strat: str) -> str:
+    """Return the S17-adjusted basic strategy character when applicable.
+
+    ``table_kind`` is one of ``"hard"``, ``"soft"``, or ``"split"``.
+    """
+    if getattr(blackjack_enums, 'HIT_SOFT_17', True):
+        return basic_strat
+    overrides = {
+        'hard': S17_HARD_OVERRIDES,
+        'soft': S17_SOFT_OVERRIDES,
+        'split': S17_SPLIT_OVERRIDES,
+    }.get(table_kind, {})
+    return overrides.get(hand_total_str, {}).get(dealer_card_val, basic_strat)
 
 
 def basic_strategy(current_hand, dealer_card_val: str) -> Actions:
@@ -84,6 +133,18 @@ def should_deviate(deviation: str, true_count: float):
 
     return deviate
 
+def _double_allowed(current_hand: Hand) -> bool:
+    """Return True if doubling is permitted on this hand given the rule set.
+
+    Specifically, when ``DOUBLE_AFTER_SPLIT`` is disabled and this is a hand
+    born from a split, ``D`` recommendations must be downgraded.
+    """
+    if current_hand.split_hand and not getattr(blackjack_enums,
+                                               'DOUBLE_AFTER_SPLIT', True):
+        return False
+    return True
+
+
 def basic_strategy_helper(current_hand: Hand, dealer_card_val: str,
                           true_count = 0.0, is_counting = False) -> Actions:
     """Helper method for implementing basic strategy."""
@@ -92,26 +153,44 @@ def basic_strategy_helper(current_hand: Hand, dealer_card_val: str,
 
     assert isinstance(hand_value, int)
 
-    # Splitting
-    if len(current_hand.cards) == 2:
-        if current_hand.cards[0] == current_hand.cards[1]:
-            player_card_val = RANK_TO_STRING[current_hand.cards[0].rank]
-            basic_strat: str = Strategies.split_strategy[player_card_val][dealer_card_val]
-            deviation: str = Strategies.split_dev[player_card_val][dealer_card_val]
+    # Splitting.  Only consider the split branch when the rules actually
+    # allow a split on this hand - otherwise we'd recommend an action the
+    # game engine can't carry out (it would assertion-fail inside
+    # Hand.split).  Falls through to the soft/hard branches below when
+    # split is not legal here.
+    if len(current_hand.cards) == 2 \
+            and current_hand.cards[0] == current_hand.cards[1] \
+            and current_hand.can_split():
+        player_card_val = RANK_TO_STRING[current_hand.cards[0].rank]
+        basic_strat: str = Strategies.split_strategy[player_card_val][dealer_card_val]
+        basic_strat = _apply_s17_override('split', player_card_val,
+                                          dealer_card_val, basic_strat)
+        deviation: str = Strategies.split_dev[player_card_val][dealer_card_val]
 
-            # Split deviations always split
-            if is_counting:
-                if should_deviate(deviation, true_count):
-                    return Actions.SPLIT
-            if Strategies.split_strategy[player_card_val][dealer_card_val] == 'Y':
+        # Split deviations always split
+        if is_counting:
+            if should_deviate(deviation, true_count):
                 return Actions.SPLIT
+        if basic_strat == 'Y':
+            return Actions.SPLIT
 
     # Soft totals
     if current_hand.hand_type == HandType.SOFT:
         if hand_value == 21:
             return Actions.STAND
 
+        # Soft 12 (A+A) is missing from the bundled chart because the player
+        # is expected to split A+A.  Under restrictive rules (e.g. no
+        # resplit aces leaving an A+A on the felt) we can still land here -
+        # always HIT in that case: a one-card soft 12 cannot bust and any
+        # standing total below 13 is dominated by the dealer's expected
+        # outcomes.  This matches every published basic-strategy chart.
+        if hand_value == 12:
+            return Actions.HIT
+
         basic_strat: str = Strategies.soft_totals_strategy[hand_value_str][dealer_card_val]
+        basic_strat = _apply_s17_override('soft', hand_value_str, dealer_card_val,
+                                          basic_strat)
         deviation: str = Strategies.soft_totals_dev[hand_value_str][dealer_card_val]
 
         # Can't double after hitting
@@ -124,8 +203,14 @@ def basic_strategy_helper(current_hand: Hand, dealer_card_val: str,
         # Soft total deviations should double, unless not allowed
         if is_counting:
             if should_deviate(deviation, true_count):
-                return Actions.DOUBLE if len(current_hand.cards) == 2 else Actions.STAND
-        return STRING_TO_ACTION[basic_strat]
+                if len(current_hand.cards) == 2 and _double_allowed(current_hand):
+                    return Actions.DOUBLE
+                return Actions.STAND
+        action = STRING_TO_ACTION[basic_strat]
+        # Downgrade DOUBLE to HIT/STAND if doubling not allowed by ruleset.
+        if action == Actions.DOUBLE and not _double_allowed(current_hand):
+            action = Actions.STAND if hand_value >= 18 else Actions.HIT
+        return action
 
     # Hard totals
     if hand_value < 8:
@@ -134,6 +219,8 @@ def basic_strategy_helper(current_hand: Hand, dealer_card_val: str,
         return Actions.STAND
 
     basic_strat = Strategies.hard_totals_strategy[hand_value_str][dealer_card_val]
+    basic_strat = _apply_s17_override('hard', hand_value_str, dealer_card_val,
+                                      basic_strat)
     deviation: str = Strategies.hard_totals_dev[hand_value_str][dealer_card_val]
 
     # Can't double after hitting
@@ -146,7 +233,13 @@ def basic_strategy_helper(current_hand: Hand, dealer_card_val: str,
             if hand_value > 11:
                 return Actions.STAND if basic_strat == 'H' else Actions.HIT
             if hand_value <= 11:
-                return Actions.DOUBLE if len(current_hand.cards) == 2 else Actions.HIT
+                if len(current_hand.cards) == 2 and _double_allowed(current_hand):
+                    return Actions.DOUBLE
+                return Actions.HIT
 
     assert STRING_TO_ACTION[basic_strat] != Actions.NOSPLIT
-    return STRING_TO_ACTION[basic_strat]
+    action = STRING_TO_ACTION[basic_strat]
+    # Downgrade DOUBLE to HIT if doubling not allowed by ruleset.
+    if action == Actions.DOUBLE and not _double_allowed(current_hand):
+        action = Actions.HIT
+    return action

@@ -2,6 +2,11 @@
 import random
 import json
 
+# NOTE: rule-related globals (HIT_SOFT_17, ONE_CARD_AFTER_ACE_SPLIT, RESPLIT_ACES,
+# MAX_SPLIT, NUM_DECKS, ...) are looked up through the ``blackjack_enums`` *module*
+# rather than imported by name so that updates applied by the configuration UI
+# (which mutates module attributes) are observed at call time.
+from shared import blackjack_enums
 from shared.blackjack_enums import MAX_TOTAL, VAL_TO_RANK, Actions, HandType, Ranks, \
     Results, Suits, TEN_RANKS, MIN_BET
 from shared.strategy_parser import SPLITTING_JSON, HARD_TOTALS_JSON, SOFT_TOTALS_JSON, \
@@ -135,30 +140,61 @@ class Hand:
         self.total = self.get_best_total()
         self.split_hand = True
 
-        # Only allowed one more card after splitting aces
+        # If aces were split: by default casinos give only one more card.  When
+        # ``ONE_CARD_AFTER_ACE_SPLIT`` is disabled we let the player keep
+        # acting on the resulting hands.  When ``RESPLIT_ACES`` is disabled we
+        # additionally disallow further splits (achieved by clearing
+        # ``can_get_more`` so the hand is not actionable at all when one-card
+        # is set, or by marking the hand as already-split otherwise).
         if self.cards[0].rank == Ranks.ACE:
-            new_hand.can_get_more = False
-            self.can_get_more = False
+            if getattr(blackjack_enums, 'ONE_CARD_AFTER_ACE_SPLIT', True):
+                new_hand.can_get_more = False
+                self.can_get_more = False
 
         return new_hand
 
     def can_split(self):
-        """Check whether current hand can be split."""
-        return len(self.cards) == 2 and self.cards[0] == self.cards[1] \
-            and not self.doubled_hand and self.can_get_more
+        """Check whether current hand can be split.
+
+        Honours ``RESPLIT_ACES``: when disabled an already-split ace hand may
+        not be split again.
+        """
+        if not (len(self.cards) == 2 and self.cards[0] == self.cards[1]
+                and not self.doubled_hand and self.can_get_more):
+            return False
+        if self.split_hand and self.cards[0].rank == Ranks.ACE \
+                and not getattr(blackjack_enums, 'RESPLIT_ACES', True):
+            return False
+        return True
 
     def can_double(self):
-        """Check whether current hand can be doubled."""
-        return len(self.cards) == 2 and not self.doubled_hand and self.can_get_more
+        """Check whether current hand can be doubled.
+
+        Honours ``DOUBLE_AFTER_SPLIT``: when disabled, post-split hands cannot
+        be doubled.
+        """
+        if not (len(self.cards) == 2 and not self.doubled_hand and self.can_get_more):
+            return False
+        if self.split_hand and not getattr(blackjack_enums, 'DOUBLE_AFTER_SPLIT', True):
+            return False
+        return True
 
     def dealer_stand(self):
-        """Check if dealer should stand on this hand."""
+        """Check if dealer should stand on this hand.
+
+        Honours ``HIT_SOFT_17``: when ``False`` the dealer stands on soft 17
+        (S17); otherwise hits (H17).
+        """
         assert self.total not in (HandType.HARD, HandType.SOFT)
 
         self.total = self.get_best_total()
         if self.total == HandType.BLACKJACK or self.total == HandType.BUST or self.total > 17:
             return True
         if self.total == 17 and self.hand_type != HandType.SOFT:
+            return True
+        # Soft 17: stand only if H17 is disabled
+        if self.total == 17 and self.hand_type == HandType.SOFT \
+                and not getattr(blackjack_enums, 'HIT_SOFT_17', True):
             return True
         return False
 
@@ -212,12 +248,18 @@ class Hand:
     @staticmethod
     def split_until_cannot_split(hands, shoe):
         """Continue splitting until not allowed to split anymore.
-           Will also hit on the generated hands."""
+
+        Will also hit on the generated hands.  Honours ``MAX_SPLIT``: never
+        produces more than that many hands from the original.
+        """
         assert len(hands) == 1
+        max_split = getattr(blackjack_enums, 'MAX_SPLIT', 4)
         done_splitting = False
         while not done_splitting:
             done_splitting = True
             for hand in hands:
+                if len(hands) >= max_split:
+                    break
                 if hand.can_split():
                     new_hand = hand.split()
                     new_hand.hit(shoe.deal_one())
@@ -229,7 +271,11 @@ class Hand:
 
 class Shoe:
     """Class representing the entire shoe."""
-    def __init__(self, num_decks = 8):
+    def __init__(self, num_decks=None):
+        # Resolve the default lazily so that ``run_config`` can update
+        # ``NUM_DECKS`` before the first Shoe is constructed.
+        if num_decks is None:
+            num_decks = getattr(blackjack_enums, 'NUM_DECKS', 8)
         self.num_decks = num_decks
         self.shoe = []
 

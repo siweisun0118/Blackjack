@@ -1,10 +1,37 @@
 """Module for blackjack player class."""
+from shared import blackjack_enums
 from shared.apply_strategy import basic_strategy, basic_strategy_deviations, no_bust_low_strategy, \
     no_bust_strategy, random_strategy, zach_strategy
 from shared.blackjack_classes import Card, Hand
 from shared.blackjack_enums import BET_SPREAD_RATIO, BLACKJACK_PAYOUT, COUNT_RATIO, INSURANCE_COST, \
     INSURANCE_LIMIT, RANK_TO_STRING, STARTING_MONEY, Actions, PlayerStatus, Results, StrategyType, \
-    MIN_BET
+    MIN_BET, MAX_BET
+
+
+# True count at which the bet spread ramps from MIN_BET up to MAX_BET.  Below
+# zero we stay at MIN_BET; above this value we are capped at MAX_BET.  Picked
+# to match traditional "1-12" / "1-15" bet spreads at +5 true count.
+BET_SPREAD_RAMP_CEILING = 5.0
+
+
+def _interpolated_bet(true_count: float, min_bet: float, max_bet: float,
+                      ceiling: float = BET_SPREAD_RAMP_CEILING) -> float:
+    """Return a bet linearly interpolated between ``min_bet`` and ``max_bet``.
+
+    The interpolation runs from true count 0 (-> ``min_bet``) to
+    ``ceiling`` (-> ``max_bet``).  Counts below zero return ``min_bet``;
+    counts above ``ceiling`` return ``max_bet``.
+
+    Replaces the previous exponential spread (BET_SPREAD_RATIO ** TC), which
+    blew up at high counts (e.g. TC=5 with ratio=2.5 -> 97x MIN_BET, large
+    enough to bankrupt the player in a single losing hand).
+    """
+    if true_count <= 0:
+        return min_bet
+    if true_count >= ceiling:
+        return max_bet
+    fraction = true_count / ceiling
+    return min_bet + fraction * (max_bet - min_bet)
 
 
 class Player:
@@ -170,11 +197,23 @@ class Player:
         if self.strategy not in {StrategyType.BASIC_COUNTING, StrategyType.MARTINGALE}:
             return
 
+        # Re-read MIN/MAX_BET so that runtime config changes are observed.
+        min_bet = getattr(blackjack_enums, 'MIN_BET', MIN_BET)
+        max_bet = getattr(blackjack_enums, 'MAX_BET', MAX_BET)
+
         if self.strategy == StrategyType.BASIC_COUNTING:
-            self.base_bet = max(MIN_BET, MIN_BET * (BET_SPREAD_RATIO ** \
-                (true_count // COUNT_RATIO)))
+            # Linear interpolation between MIN_BET and MAX_BET keyed off true
+            # count.  See _interpolated_bet for the curve - replaces the old
+            # exponential spread that drove counters to ruin.  This naturally
+            # handles fractional positive counts too (a true count of 0.5
+            # now produces a bet slightly above MIN_BET instead of falling
+            # back to MIN_BET via floor()).
+            self.base_bet = _interpolated_bet(true_count, min_bet, max_bet)
             self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
         elif self.strategy == StrategyType.MARTINGALE:
+            # True Martingale: the bet next round should recover all losses
+            # incurred in the current round (modulo the existing base_bet,
+            # which is the "starting" bet to return to after a win).
             profit = 0
             for hand in self.hands:
                 if hand.result == Results.LOSE:
@@ -183,9 +222,16 @@ class Player:
                     profit += hand.bet
                 elif hand.result == Results.BLACKJACK:
                     profit += BLACKJACK_PAYOUT * hand.bet
+                elif hand.result == Results.EVEN_MONEY:
+                    # Player BJ vs dealer BJ + insurance: collected the bet as
+                    # even-money payout.  Net P/L = +bet.
+                    profit += hand.bet
+                # Results.PUSH and Results.INSURED net to zero (insurance
+                # exactly covers the lost stake), no change to profit.
 
             self.base_bet -= (profit / self.num_hands)
-            self.base_bet = max(MIN_BET, self.base_bet)
+            self.base_bet = max(min_bet, self.base_bet)
+            self.base_bet = min(self.base_bet, max_bet)
             self.base_bet = min(self.base_bet, self.total_money / self.num_hands)
 
     def reset_hands(self):

@@ -1,5 +1,8 @@
 """Module for primary Game class."""
 
+# Some rule-related globals are looked up via the module rather than imported
+# by name so that updates from the configuration UI are picked up at call time.
+from shared import blackjack_enums
 from shared.blackjack_classes import Hand, Shoe, Card
 from shared.blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
     INSURANCE_COST, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, \
@@ -9,9 +12,26 @@ from shared.player import Player
 from shared.visualize import plot_player_totals
 
 
+def _true_count(running_count: int, shoe: Shoe) -> float:
+    """Compute the *true* count = running count / decks remaining.
+
+    Used everywhere the strategy/betting code needs a normalised count.  The
+    previous implementation divided by total decks instead of decks remaining,
+    which produced an artificially low count and broke insurance / bet
+    spreading at high penetration.  See issues.txt.
+    """
+    cards_left = max(1, len(shoe))
+    decks_left = cards_left / CARDS_IN_DECK
+    if decks_left <= 0:
+        decks_left = 1
+    return running_count / decks_left
+
+
 class Game:
     """Class representing a blackjack game."""
-    def __init__(self, players = None, iteration = 1, num_decks = 8):
+    def __init__(self, players=None, iteration=1, num_decks=None):
+        if num_decks is None:
+            num_decks = getattr(blackjack_enums, 'NUM_DECKS', 8)
         self.players = players if players else []
         self.shoe = Shoe(num_decks)
         self.dealer_upcard = None
@@ -60,14 +80,19 @@ class Game:
         """Main blackjack gameplay loop."""
         player: Player
 
+        # Re-read these globals on each game_loop invocation so that mutations
+        # from the configuration UI are visible.
+        rounds = getattr(blackjack_enums, 'ROUNDS', ROUNDS)
+        shuffle_after = getattr(blackjack_enums, 'SHUFFLE_AFTER', SHUFFLE_AFTER)
+
         overall_results = {}
-        while self.check_active_players() and self.rounds_played < ROUNDS:
+        while self.check_active_players() and self.rounds_played < rounds:
             self.deal()
             self.play_hands()
             self.determine_winners()
             self.payout_players()
 
-            if len(self.shoe) <= ((1 - SHUFFLE_AFTER) * CARDS_IN_DECK * self.shoe.num_decks)\
+            if len(self.shoe) <= ((1 - shuffle_after) * CARDS_IN_DECK * self.shoe.num_decks)\
                 or len(self.shoe) <= 6 * self.get_total_hands():
                 self.rebuild_and_shuffle_shoe()
 
@@ -112,8 +137,8 @@ class Game:
                 if player.status == PlayerStatus.INACTIVE:
                     continue
 
-                # Insurance calculations
-                if player.take_insurance(self.count / self.shoe.num_decks):
+                # Insurance calculations (true count = running / decks remaining)
+                if player.take_insurance(_true_count(self.count, self.shoe)):
                     if dealer_blackjack:
                         for hand in player.hands:
                             hand.result = Results.INSURED
@@ -147,7 +172,8 @@ class Game:
 
             for hand in player.hands:
                 if hand.total == HandType.BLACKJACK:
-                    if dealer_blackjack and player.take_insurance(self.count / self.shoe.num_decks):
+                    if dealer_blackjack and player.take_insurance(
+                            _true_count(self.count, self.shoe)):
                         player.total_money += hand.bet
                         hand.result = Results.EVEN_MONEY
                     elif dealer_blackjack:
@@ -167,8 +193,19 @@ class Game:
             for hand_index, hand in enumerate(player.hands):
                 while hand.can_get_more:
                     assert len(self.shoe) > 0
-                    action = player.apply_strategy(hand_index, self.dealer_upcard, \
-                        self.count / (len(self.shoe) / CARDS_IN_DECK))
+                    action = player.apply_strategy(hand_index, self.dealer_upcard,
+                                                   _true_count(self.count, self.shoe))
+
+                    # Respect MAX_SPLIT
+                    max_split = getattr(blackjack_enums, 'MAX_SPLIT', 4)
+                    if action == Actions.SPLIT and len(player.hands) >= max_split:
+                        # Cannot split further; fall back to a non-split action.
+                        action = Actions.HIT if hand.total != 21 else Actions.STAND
+
+                    # Respect DOUBLE_AFTER_SPLIT
+                    if action == Actions.DOUBLE and hand.split_hand and \
+                            not getattr(blackjack_enums, 'DOUBLE_AFTER_SPLIT', True):
+                        action = Actions.HIT
 
                     match action:
                         case Actions.HIT:
@@ -178,10 +215,14 @@ class Game:
                         case Actions.DOUBLE:
                             hand.double(self.get_next_card())
                         case Actions.SPLIT:
-                            # TODO: ALLOW MULTIPLE SPLITS
                             new_hand = hand.split()
-                            hand.hit(self.get_next_card())
-                            new_hand.hit(self.get_next_card())
+                            # Per ONE_CARD_AFTER_ACE_SPLIT / RESPLIT_ACES, the
+                            # split() method may have flagged hands not to take
+                            # additional cards; respect that here.
+                            if hand.can_get_more:
+                                hand.hit(self.get_next_card())
+                            if new_hand.can_get_more:
+                                new_hand.hit(self.get_next_card())
                             player.hands.append(new_hand)
 
     @staticmethod
@@ -228,13 +269,20 @@ class Game:
         else:
             assert dealer_total in (HandType.BLACKJACK, HandType.BUST)
 
-        # Player Blackjack
+        # Player Blackjack.
+        # NOTE: the strategy tables only catalogue *two-card* starting hands.
+        # ``generate_simulated_soft_hand`` builds the requested total by
+        # padding with small (2/3) cards purely as a construction trick - the
+        # tables themselves treat the entry as the canonical 2-card soft 21
+        # (Ace + Ten), which IS a natural blackjack.  We therefore pay the
+        # blackjack payout regardless of how the helper assembled the hand.
         if player_initial_hand_total == 21 and initial_table == TableType.SOFT \
-            and initial_action == Actions.STAND:
+                and initial_action == Actions.STAND:
             if isinstance(dealer_total, int) or dealer_total != HandType.BLACKJACK:
                 return BLACKJACK_PAYOUT
 
-            # Do not calculate insurance for now
+            # Player BJ vs dealer BJ -> push.  (Insurance / even-money not
+            # modelled in the calc engine.)
             return 0.0
 
         # Dealer Blackjack
@@ -247,8 +295,11 @@ class Game:
             hand_worth = 1 if not hand.doubled_hand else 2
             hand_total = hand.get_best_total()
 
-            # Dirty 21
-            if hand_total == MAX_TOTAL and initial_table == TableType.SOFT:
+            # Dirty 21: any mid-play 21 (not a natural BJ - that case was
+            # already paid out above).  Without this, the memo lookup for
+            # SOFT 21 STAND would return BLACKJACK_PAYOUT because that cell
+            # encodes the canonical 2-card natural blackjack.
+            if hand_total == MAX_TOTAL:
                 hand.can_get_more = False
 
             if hand.doubled_hand or initial_action == Actions.DOUBLE:
@@ -266,12 +317,21 @@ class Game:
 
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
-                    can_double = initial_action == Actions.SPLIT
+                    # After splitting, doubling is only available if DAS is
+                    # configured on.  For non-split lines (HIT etc.) the
+                    # ``hand.can_get_more`` path will still have 2+ cards so
+                    # doubling is generally not legal there either, but the
+                    # memo table's caller restricts that via the explicit flag.
+                    can_double = (initial_action == Actions.SPLIT and
+                                  getattr(blackjack_enums, 'DOUBLE_AFTER_SPLIT', True))
                     expected_value = memo_table[count][upcard.rank][table_type][hand_total].get_max(
                         can_double, False)[1]
 
-                    # In cases where we are still filling out the HARD table but get a SOFT hand,
-                    # just use the HARD hand
+                    # Defensive fallback: with the HARD/SOFT interleaved
+                    # walk in simulate_per_count, all required SOFT cells
+                    # are filled by the time we look them up.  This branch
+                    # is kept only for the legacy iteration order and for
+                    # standalone callers of play_hands_static in tests.
                     if expected_value is None and table_type == TableType.SOFT:
                         expected_value = memo_table[count][upcard.rank][TableType.HARD] \
                             [hand_total].get_max(can_double, False)[1]
@@ -358,8 +418,8 @@ class Game:
                 assert hand.result is not None, "HAND RESULT WAS NONE????"
                 player.payout(hand.result, hand.bet)
 
-            # Update player bets if necessary
-            player.update_bets(self.count / self.shoe.num_decks)
+            # Update player bets if necessary (use true count: running / decks remaining)
+            player.update_bets(_true_count(self.count, self.shoe))
 
         # Update card count
         assert self.dealer_upcard

@@ -1,0 +1,20 @@
+Blackjack simulation configuration:
+
+  - Number of decks in the shoe: 8
+  - Should the dealer hit on soft 17?: Hit (H17)
+  - Payout multiplier for a natural blackjack: 3:2 (1.5x)
+  - May the player double down after a split?: Allowed
+  - May the player split aces more than once?: Allowed
+  - Only one card may be taken after splitting aces: One card only
+  - Maximum number of hands the player may split to: 4
+  - Fraction of shoe dealt before shuffling (penetration): 92%
+  - Player starting bankroll: 2000
+  - Minimum bet per hand: 15
+  - Maximum bet per hand: 1000
+  - Bet-spread multiplier per count interval for counters: 2.5
+  - True-count interval before bets become more aggressive: 1
+  - True count at or above which insurance is taken: 3
+  - Fraction of bet required to take insurance: 50% of bet
+  - Number of rounds per simulated game (SIMULATE mode): 10
+  - Number of games to simulate (SIMULATE mode): 100
+  - Hands simulated per situation combo (CALCS mode): 100
