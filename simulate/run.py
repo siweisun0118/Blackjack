@@ -7,8 +7,14 @@ from shared.blackjack_enums import GAMES, NUM_DECKS, StrategyType
 from shared.game import Game
 
 
-def main():
-    """Main method for simulating blackjack."""
+def main(choices=None):
+    """Main method for simulating blackjack.
+
+    ``choices`` is the configuration selected via ``shared/config.py``. The
+    values have already been applied to the globals before this is called, so
+    the argument is accepted only for a uniform driver signature.
+    """
+    _ = choices  # configuration already applied to globals before import
     prog_bar = ChargingBar('Processing', max=GAMES)
     prog_bar.start()
 

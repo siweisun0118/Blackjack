@@ -2,9 +2,9 @@
 
 from shared.blackjack_classes import Hand, Shoe, Card
 from shared.blackjack_enums import BLACKJACK_PAYOUT, CARDS_IN_DECK, DEALER_HAND_COUNT, \
-    INSURANCE_COST, MAX_TOTAL, NEGATIVE_COUNTS, POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, \
-        STARTING_MONEY, TEN_RANKS, Actions, HandType, PlayerStatus, Ranks, Results, \
-            StrategyType, TableType
+    DEALER_STAND, DOUBLE_AFTER_SPLIT, INSURANCE_COST, MAX_SPLIT, MAX_TOTAL, NEGATIVE_COUNTS, \
+        POSITIVE_COUNTS, ROUNDS, SHUFFLE_AFTER, STARTING_MONEY, TEN_RANKS, Actions, HandType, \
+            PlayerStatus, Ranks, Results, StrategyType, TableType
 from shared.player import Player
 from shared.visualize import plot_player_totals
 
@@ -55,6 +55,18 @@ class Game:
         """Rebuild and shuffle the shoe, and reset the count."""
         self.count = 0
         self.shoe.build_and_shuffle()
+
+    def true_count(self) -> float:
+        """Running count divided by the number of decks REMAINING in the shoe.
+
+        Betting, insurance, and strategy deviations must all use the same true
+        count. Dividing by remaining decks (not total decks) is what gives card
+        counting its edge.
+        """
+        decks_remaining = len(self.shoe) / CARDS_IN_DECK
+        if decks_remaining <= 0:
+            return float(self.count)
+        return self.count / decks_remaining
 
     def game_loop(self) -> dict:
         """Main blackjack gameplay loop."""
@@ -113,7 +125,7 @@ class Game:
                     continue
 
                 # Insurance calculations
-                if player.take_insurance(self.count / self.shoe.num_decks):
+                if player.take_insurance(self.true_count()):
                     if dealer_blackjack:
                         for hand in player.hands:
                             hand.result = Results.INSURED
@@ -147,8 +159,9 @@ class Game:
 
             for hand in player.hands:
                 if hand.total == HandType.BLACKJACK:
-                    if dealer_blackjack and player.take_insurance(self.count / self.shoe.num_decks):
-                        player.total_money += hand.bet
+                    if dealer_blackjack and player.take_insurance(self.true_count()):
+                        # Even money is a guaranteed 1:1 payout; it is credited
+                        # once, in Player.payout (Results.EVEN_MONEY).
                         hand.result = Results.EVEN_MONEY
                     elif dealer_blackjack:
                         hand.result = Results.PUSH
@@ -168,7 +181,7 @@ class Game:
                 while hand.can_get_more:
                     assert len(self.shoe) > 0
                     action = player.apply_strategy(hand_index, self.dealer_upcard, \
-                        self.count / (len(self.shoe) / CARDS_IN_DECK))
+                        self.true_count())
 
                     match action:
                         case Actions.HIT:
@@ -178,11 +191,15 @@ class Game:
                         case Actions.DOUBLE:
                             hand.double(self.get_next_card())
                         case Actions.SPLIT:
-                            # TODO: ALLOW MULTIPLE SPLITS
-                            new_hand = hand.split()
-                            hand.hit(self.get_next_card())
-                            new_hand.hit(self.get_next_card())
-                            player.hands.append(new_hand)
+                            # Respect MAX_SPLIT: only split while under the hand
+                            # cap, otherwise play the hand out by hitting.
+                            if len(player.hands) < MAX_SPLIT:
+                                new_hand = hand.split()
+                                hand.hit(self.get_next_card())
+                                new_hand.hit(self.get_next_card())
+                                player.hands.append(new_hand)
+                            else:
+                                hand.hit(self.get_next_card())
 
     @staticmethod
     def play_hands_static(initial_action: Actions, initial_table: TableType,
@@ -224,7 +241,7 @@ class Game:
 
         dealer_total = Game.dealer_hand_static(shoe, dealer_hand)
         if isinstance(dealer_total, int):
-            assert dealer_total >= 17, dealer_hand
+            assert dealer_total >= DEALER_STAND, dealer_hand
         else:
             assert dealer_total in (HandType.BLACKJACK, HandType.BUST)
 
@@ -266,7 +283,9 @@ class Game:
 
                 # If hand can get more (i.e. didn't stand), check memo table for best outcomes
                 if hand.can_get_more:
-                    can_double = initial_action == Actions.SPLIT
+                    # Doubling on a post-split hand is only allowed when the
+                    # rules permit double-after-split.
+                    can_double = initial_action == Actions.SPLIT and DOUBLE_AFTER_SPLIT
                     expected_value = memo_table[count][upcard.rank][table_type][hand_total].get_max(
                         can_double, False)[1]
 
@@ -327,7 +346,7 @@ class Game:
 
         # Otherwise, highest number wins
         dealer_total = dealer_hand.total
-        assert isinstance(dealer_total , int) and dealer_total >= 17, dealer_total
+        assert isinstance(dealer_total , int) and dealer_total >= DEALER_STAND, dealer_total
         for player in self.players[:-1]:
             if player.status == PlayerStatus.INACTIVE:
                 continue
@@ -359,13 +378,17 @@ class Game:
                 player.payout(hand.result, hand.bet)
 
             # Update player bets if necessary
-            player.update_bets(self.count / self.shoe.num_decks)
+            player.update_bets(self.true_count())
 
-        # Update card count
+        # Count the dealer's previously face-down hole card now that the round
+        # is over and it has been revealed. (The upcard was already counted when
+        # it was dealt; counting it again here would double-count it and leave
+        # the hole card uncounted.)
         assert self.dealer_upcard
-        if self.dealer_upcard.rank in NEGATIVE_COUNTS:
+        dealer_hole_card = self.players[-1].hands[0].cards[0]
+        if dealer_hole_card.rank in NEGATIVE_COUNTS:
             self.count -= 1
-        elif self.dealer_upcard.rank in POSITIVE_COUNTS:
+        elif dealer_hole_card.rank in POSITIVE_COUNTS:
             self.count += 1
 
     def reset_hands(self):
