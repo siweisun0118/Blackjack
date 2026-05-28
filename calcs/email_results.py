@@ -14,16 +14,27 @@ def send_email(body=None, attachments=None, subject='Blackjack Calculations Comp
     shared/config.build_email_body) rather than hard-coded rules. ``attachments``
     is a list of file paths to attach (e.g. a zip of the completed run).
     '''
+    sender_email = None
+    sender_password = None
+    with open('calcs/credentials', 'r', encoding='utf-8') as in_file:
+        for idx, line in enumerate(in_file):
+            if idx == 0:
+                sender_email = line.strip()
+            elif idx == 1:
+                sender_password = line.strip()
+
     # Email configuration
     smtp_server = 'smtp.gmail.com'  # e.g., 'smtp.gmail.com'
     port = 587  # or 465 for SSL
-    sender_email = 'sniuswie@gmail.com'
-    sender_password = 'hdem slrr atxt ljmf'
     receiver_email = 'siweisun@umich.edu'
 
     # Build the message body from the selected configuration if not provided.
     if body is None:
         body = build_email_body(choices, time_taken)
+
+    if not sender_password or not sender_email:
+        print('Add your username and password to calcs/credentials.')
+        return 1
 
     # Create the email message
     message = EmailMessage()

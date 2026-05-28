@@ -2,6 +2,7 @@ out
 misc
 implemented_rules.txt
 issues.txt
+calcs/credentials
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
